@@ -38,7 +38,7 @@ final class RouteCheck {
             Issue.Severity through = g.lenient ? Issue.Severity.NOTE
                     : lb.orthogonal ? Issue.Severity.ERROR : Issue.Severity.WARNING;
             for (Geometry.NodeBox nb : g.nodes) {
-                if (nb.frame || nb == lb.from || nb == lb.to || g.lifeline(nb)) {
+                if (nb.frame || nb.textLabel || nb == lb.from || nb == lb.to || g.lifeline(nb)) {
                     continue;
                 }
                 for (int i = 1; i < r.size(); i++) {

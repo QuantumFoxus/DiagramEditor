@@ -167,7 +167,7 @@ final class PortCheck {
                         continue;
                     }
                     for (double[] hb : sb) {
-                        if (Geometry.headsOverlap(ha, hb, 1.0)) {
+                        if (Geometry.headsOverlap(ha, hb, -0.5)) {
                             issues.add(new Issue(g.lenient ? Issue.Severity.NOTE : Issue.Severity.ERROR, "К3.2",
                                     "Наконечники связей " + a.name() + " и " + b.name()
                                     + " перекрывают друг друга", a.connector));

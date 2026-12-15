@@ -19,7 +19,7 @@ public final class OrthoRouter {
 
     /** Стоимость одного изгиба в пикселях пути. */
     private static final double TURN_COST = 16;
-    private static final double EPS = 1e-6;
+    private static final double EPS = 0.05;
 
     private OrthoRouter() {
     }
@@ -49,9 +49,9 @@ public final class OrthoRouter {
         }
         double[] xs = normalize(xsSet), ys = normalize(ysSet);
         int nx = xs.length, ny = ys.length;
-        Map<Double, Integer> xi = index(xs), yi = index(ys);
-        Integer si = xi.get(s.getX()), sj = yi.get(s.getY()), ei = xi.get(e.getX()), ej = yi.get(e.getY());
-        if (si == null || sj == null || ei == null || ej == null) {
+        // координаты могут совпасть с точностью до долей пикселя: ищем ближайшую линию сетки
+        int si = nearest(xs, s.getX()), sj = nearest(ys, s.getY()), ei = nearest(xs, e.getX()), ej = nearest(ys, e.getY());
+        if (si < 0 || sj < 0 || ei < 0 || ej < 0) {
             return null;
         }
         // запретные переходы между соседними линиями сетки
@@ -137,13 +137,16 @@ public final class OrthoRouter {
         return clean(full);
     }
 
-    /** Точка выхода на расстоянии stub от контура; если она попала в препятствие — отодвигаем дальше. */
+    /**
+     * Точка выхода на расстоянии stub от контура; если она попала в препятствие (соседний блок
+     * стоит вплотную), отступ сокращается, чтобы линия повернула в узком промежутке.
+     */
     private static Point2D freeStub(Point2D p, Point2D out, List<double[]> obstacles, double stub) {
-        for (int k = 1; k <= 5; k++) {
-            Point2D s = p.add(out.multiply(stub * k));
+        for (double d = stub; d >= 2; d -= 2) {
+            Point2D s = p.add(out.multiply(d));
             boolean blocked = false;
             for (double[] r : obstacles) {
-                if (Rects.pointInside(s.getX(), s.getY(), r, 0.01)) {
+                if (Rects.pointInside(s.getX(), s.getY(), r, 0.02)) {
                     blocked = true;
                     break;
                 }
@@ -185,6 +188,16 @@ public final class OrthoRouter {
             map.put(values[i], i);
         }
         return map;
+    }
+
+    /** Номер линии сетки, ближайшей к координате (в пределах 0.01 px). */
+    private static int nearest(double[] values, double v) {
+        for (int i = 0; i < values.length; i++) {
+            if (Math.abs(values[i] - v) <= 0.01) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static double heuristic(double x, double y, double ex, double ey) {

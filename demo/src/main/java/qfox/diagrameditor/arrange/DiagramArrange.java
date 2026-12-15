@@ -462,10 +462,11 @@ public final class DiagramArrange {
         for (DiagramConnector c : connectors) {
             DiagramNode a = c.getFromElement() instanceof DiagramNode n ? n : null;
             DiagramNode b = c.getToElement() instanceof DiagramNode n ? n : null;
-            if (a == null || b == null) {
+            if (a == null && b == null) {
                 continue;
             }
-            if (a == b) {
+            c.clearPoints();                    // маршрут строится заново по новым якорям и блокам
+            if (a != null && a == b) {
                 double x = a.getPosition().getX() + a.getSize().getX() + 28;
                 double cy = centerY(a), h = a.getSize().getY();
                 c.addPoint(new Point2D(x, cy - 0.2 * h));
@@ -476,7 +477,8 @@ public final class DiagramArrange {
                 continue;                       // прямая связь: один отрезок между якорями
             }
             Point2D start = c.startPoint(), end = c.endPoint();
-            Point2D outA = outward(c.getFromAnchor()), outB = outward(c.getToAnchor());
+            Point2D outA = a == null ? new Point2D(0, 0) : outward(c.getFromAnchor());
+            Point2D outB = b == null ? new Point2D(0, 0) : outward(c.getToAnchor());
             if (start == null || end == null || outA == null || outB == null) {
                 continue;
             }

@@ -197,6 +197,14 @@ public class DiagramConnector implements DiagramElement {
         invalidate();
     }
 
+    /** Убирает все промежуточные точки (маршрут снова строится автоматически). */
+    public void clearPoints() {
+        if (!points.isEmpty()) {
+            points.clear();
+            invalidate();
+        }
+    }
+
     /** Вставляет промежуточную точку на линию: ближе всего к заданной точке и по порядку вдоль линии. */
     public int insertPointAt(Point2D point) {
         List<Point2D> pts = route();
