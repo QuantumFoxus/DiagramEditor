@@ -139,7 +139,8 @@ public class DiagramController {
             history.saveToFile(memento, file);
             System.out.println("Diagram saved");
         } catch (IOException e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Не удалось сохранить файл «" + file.getName() + "»: "
+                    + (e.getMessage() == null ? e.toString() : e.getMessage()), e);
         }
     }
 
@@ -150,7 +151,8 @@ public class DiagramController {
             invoker.clear();
             System.out.println("Diagram loaded");
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Не удалось открыть файл «" + file.getName() + "»: "
+                    + (e.getMessage() == null ? e.toString() : e.getMessage()), e);
         }
     }
 

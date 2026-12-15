@@ -2,7 +2,9 @@ package qfox.diagrameditor.app;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import javafx.animation.PauseTransition;
 import javafx.application.Application;
@@ -95,6 +97,7 @@ public class App extends Application {
         pause.setOnFinished(e -> {
             HistoryManager history = new HistoryManager();
             int failed = 0, done = 0;
+            Set<String> used = new HashSet<>();
             for (String name : params.subList(2, params.size())) {
                 if (name.equals("--png")) {
                     continue;
@@ -102,11 +105,18 @@ public class App extends Application {
                 File source = new File(name);
                 String base = source.getName().replaceAll("(?i)\\.[^.]*$", "");
                 File target = new File(directory, base + ".dia");
+                int suffix = 2;
+                while (used.contains(target.getName().toLowerCase())) {
+                    target = new File(directory, base + "_" + suffix + ".dia");
+                    suffix++;
+                }
+                used.add(target.getName().toLowerCase());
+                String outBase = target.getName().substring(0, target.getName().length() - 4);
                 try {
                     Memento memento = controller.importFile(source);
                     history.saveToFile(memento, target);
                     if (images) {
-                        controller.exportPng(new File(directory, base + ".png"), 2);
+                        controller.exportPng(new File(directory, outBase + ".png"), 2);
                     }
                     done++;
                     System.out.println("Импортировано: " + source.getName() + " -> " + target.getName());

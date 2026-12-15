@@ -228,13 +228,8 @@ public class CanvasView {
             marqueeDragging = false;
             if (found.isEmpty()) {
                 unselect();
-            } else if (found.size() == 1) {
-                select(found.get(0));
             } else {
-                applySelection(found);
-                if (listener != null) {
-                    listener.onElementsSelected(new ArrayList<>(selectedElements));
-                }
+                selectMultiple(found);
             }
             e.consume();
         });
@@ -1146,6 +1141,50 @@ public class CanvasView {
         }
     }
 
+    /** Заменяет выделение группой элементов (область) и сообщает панели параметров. */
+    public void selectMultiple(Collection<DiagramElement> elements) {
+        if (elements == null || elements.isEmpty()) {
+            unselect();
+            return;
+        }
+        List<DiagramElement> list = new ArrayList<>(elements);
+        applySelection(list);
+        if (listener != null) {
+            if (list.size() == 1) {
+                listener.onElementSelected(list.get(0));
+            } else {
+                listener.onElementsSelected(new ArrayList<>(selectedElements));
+            }
+        }
+    }
+
+    /** Сдвигает всё выделение на dx, dy (стрелки клавиатуры) одной командой. */
+    public boolean nudgeSelection(double dx, double dy) {
+        if (selectedElements.isEmpty() || listener == null) {
+            return false;
+        }
+        List<DiagramElement> moved = new ArrayList<>();
+        Map<DiagramNode, Point2D> newPositions = new IdentityHashMap<>();
+        Map<DiagramConnector, ConnectorState> newStates = new IdentityHashMap<>();
+        for (DiagramElement element : selectedElements) {
+            if (element instanceof DiagramNode node) {
+                moved.add(node);
+                newPositions.put(node, node.getPosition().add(dx, dy));
+            } else if (element instanceof DiagramConnector dc) {
+                moved.add(dc);
+                ConnectorState origin = dc.saveState();
+                dc.setPosition(dc.startPoint().add(dx, dy));
+                newStates.put(dc, dc.saveState());
+                dc.applyState(origin);
+            }
+        }
+        if (moved.isEmpty()) {
+            return false;
+        }
+        listener.onElementsMoved(moved, newPositions, newStates);
+        return true;
+    }
+
     /** Заменяет выделение набором элементов (область, группа). */
     private void applySelection(Collection<DiagramElement> selection) {
         selectedElements.clear();
@@ -1310,17 +1349,32 @@ public class CanvasView {
 
         handle.setOnMouseReleased(e -> {
             Point2D p = new Point2D(handle.getCenterX(), handle.getCenterY());
+            double minSize = Math.max(8, gridSize > 1 ? gridSize : 8);
             if (topLeft) {
                 Point2D pos = element.getPosition();
-                Point2D newPos = snap(p, gridSize);
-                Point2D newSize = snap(pos.add(element.getSize()).subtract(newPos), gridSize);
+                Point2D bottomRight = pos.add(element.getSize());
+                Point2D target = snap(p, gridSize);
+                double nx = Math.min(target.getX(), bottomRight.getX() - minSize);
+                double ny = Math.min(target.getY(), bottomRight.getY() - minSize);
+                double nw = snap(bottomRight.getX() - nx, gridSize);
+                double nh = snap(bottomRight.getY() - ny, gridSize);
+                if (nw < minSize) {
+                    nw = minSize;
+                    nx = bottomRight.getX() - minSize;
+                }
+                if (nh < minSize) {
+                    nh = minSize;
+                    ny = bottomRight.getY() - minSize;
+                }
                 if (listener != null) {
-                    listener.onElementUpdated(element, newPos, newSize, null);
+                    listener.onElementUpdated(element, new Point2D(nx, ny), new Point2D(nw, nh), null);
                 }
             } else {
                 Point2D newSize = snap(p.subtract(element.getPosition()), gridSize);
+                double nw = Math.max(minSize, newSize.getX());
+                double nh = Math.max(minSize, newSize.getY());
                 if (listener != null) {
-                    listener.onElementResized(element, newSize);
+                    listener.onElementResized(element, new Point2D(nw, nh));
                 }
             }
             e.consume();

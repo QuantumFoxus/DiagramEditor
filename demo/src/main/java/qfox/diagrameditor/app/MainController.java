@@ -1,6 +1,7 @@
 package qfox.diagrameditor.app;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -203,7 +204,11 @@ public class MainController implements CanvasListener {
         File file = fileChooser.showOpenDialog(MainPane.getScene().getWindow());
         if (file != null) {
             rememberDirectory(file);
-            openFile(file);
+            try {
+                openFile(file);
+            } catch (RuntimeException ex) {
+                showErrorAlert("Открытие диаграммы", "Не удалось открыть файл", ex);
+            }
         }
     }
 
@@ -249,7 +254,7 @@ public class MainController implements CanvasListener {
         }
 
         if (result.get() == saveBtn) {
-            SaveFile();
+            return SaveFile();
         }
         return true;
     }
@@ -369,7 +374,12 @@ public class MainController implements CanvasListener {
             File file = chooser.showSaveDialog(MainPane.getScene().getWindow());
             if (file != null) {
                 rememberDirectory(file);
-                exportPng(file, Double.parseDouble(choice.substring(0, 1)));
+                try {
+                    exportPng(file, Double.parseDouble(choice.substring(0, 1)));
+                    showHint("Рисунок сохранён: " + file.getName());
+                } catch (RuntimeException ex) {
+                    showErrorAlert("Экспорт в PNG", "Не удалось сохранить рисунок", ex);
+                }
             }
         });
     }
@@ -381,7 +391,7 @@ public class MainController implements CanvasListener {
     public void exportPng(File file, double scale) {
         double savedZoom = zoom;
         double savedGrid = view.getGridSize();
-        DiagramElement selected = view.getSelectedElement();
+        List<DiagramElement> savedSelection = view.getSelectedElements();
         double savedLayoutX = canvasPane.getLayoutX(), savedLayoutY = canvasPane.getLayoutY();
 
         zoom = 1;
@@ -421,9 +431,12 @@ public class MainController implements CanvasListener {
             params.setFill(Color.WHITE);
 
             WritableImage img = canvasPane.snapshot(params, null);
-            ImageIO.write(SwingFXUtils.fromFXImage(img, null), "png", file);
+            try (FileOutputStream out = new FileOutputStream(file)) {
+                ImageIO.write(SwingFXUtils.fromFXImage(img, null), "png", out);
+            }
         } catch (IOException e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Не удалось сохранить рисунок «" + file.getName() + "»: "
+                    + (e.getMessage() == null ? e.toString() : e.getMessage()), e);
         } finally {
             canvasPane.setLayoutX(savedLayoutX);
             canvasPane.setLayoutY(savedLayoutY);
@@ -431,8 +444,14 @@ public class MainController implements CanvasListener {
             zoom = savedZoom;
             applyZoom();
             updateCanvas();
-            if (selected != null && controller.getModel().getElements().contains(selected)) {
-                view.select(selected);
+            List<DiagramElement> restore = new ArrayList<>();
+            for (DiagramElement element : savedSelection) {
+                if (controller.getModel().getElements().contains(element)) {
+                    restore.add(element);
+                }
+            }
+            if (!restore.isEmpty()) {
+                view.selectMultiple(restore);
             }
         }
     }
@@ -526,7 +545,8 @@ public class MainController implements CanvasListener {
         }
     }
 
-    private void SaveFile() {
+    /** Сохраняет диаграмму; true — файл записан, false — пользователь отменил или произошла ошибка. */
+    private boolean SaveFile() {
         FileChooser fileChooser = new FileChooser();
         fileChooser.setTitle("Save diagram");
         fileChooser.getExtensionFilters().add(
@@ -541,8 +561,27 @@ public class MainController implements CanvasListener {
         if (file != null) {
             rememberDirectory(file);
             rememberFont();
-            controller.saveToFile(file);
+            try {
+                controller.saveToFile(file);
+                showHint("Схема сохранена: " + file.getName());
+                return true;
+            } catch (RuntimeException ex) {
+                showErrorAlert("Сохранение диаграммы", "Не удалось сохранить файл", ex);
+                return false;
+            }
         }
+        return false;
+    }
+
+    /** Показывает сообщение об ошибке в оформлении текущей темы. */
+    private void showErrorAlert(String title, String header, Throwable error) {
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+        styleDialog(alert);
+        alert.setTitle(title);
+        alert.setHeaderText(header);
+        String message = error == null ? null : error.getMessage();
+        alert.setContentText(message == null || message.isBlank() ? String.valueOf(error) : message);
+        alert.showAndWait();
     }
 
     /** Оформляет диалог в текущей теме окна. */
@@ -605,10 +644,11 @@ public class MainController implements CanvasListener {
         TextMetrics.attach(MainPane);     // эталонная надпись для замера текста при импорте схем
 
         MainPane.setOnKeyPressed(ev -> {
-            if (ev.isControlDown() && ev.getCode() == KeyCode.Z) {
+            boolean typing = ev.getTarget() instanceof TextInputControl;
+            if (!typing && ev.isControlDown() && ev.getCode() == KeyCode.Z) {
                 onUndoClicked(null);
                 ev.consume();
-            } else if (ev.isControlDown() && ev.getCode() == KeyCode.Y) {
+            } else if (!typing && ev.isControlDown() && ev.getCode() == KeyCode.Y) {
                 onRedoClicked(null);
                 ev.consume();
             } else if (ev.isControlDown() && ev.getCode() == KeyCode.S) {
@@ -629,13 +669,13 @@ public class MainController implements CanvasListener {
                 ev.consume();
             } else if (!ev.isControlDown() && !(ev.getTarget() instanceof TextInputControl) && nudgeSelected(ev.getCode())) {
                 ev.consume();
-            } else if (ev.getCode() == KeyCode.DELETE) {
+            } else if (!typing && ev.getCode() == KeyCode.DELETE) {
                 onDeleteClicked(null);
                 ev.consume();
             } else if (ev.getCode() == KeyCode.ESCAPE && addMode) {
                 setTool("none", null);
                 ev.consume();
-            } else if (ev.getCode() == KeyCode.ESCAPE && view.hasSelection()) {
+            } else if (!typing && ev.getCode() == KeyCode.ESCAPE && view.hasSelection()) {
                 view.unselect();
                 ev.consume();
             }
@@ -675,7 +715,9 @@ public class MainController implements CanvasListener {
                         showHint("Файл не поддерживается: перетащите .dia, .drawio, .json или .mmd.");
                     }
                 } catch (Exception ex) {
-                    showHint("Не удалось открыть файл: " + (ex.getMessage() == null ? ex.toString() : ex.getMessage()));
+                    String message = ex.getMessage() == null ? ex.toString() : ex.getMessage();
+                    showHint(message.startsWith("Не удалось открыть файл") ? message
+                            : "Не удалось открыть файл: " + message);
                 }
             }
             ev.setDropCompleted(done);
@@ -794,6 +836,7 @@ public class MainController implements CanvasListener {
     private void initPalette() {
         String query = paletteFilter == null ? "" : paletteFilter.getText().trim().toLowerCase();
         elementsAccordion.getPanes().clear();
+        activeButton = null;
         for (NotationShapes.Category category : NotationShapes.CATEGORIES) {
             List<String> nodes = matches(category.nodes, query);
             List<String> lines = matches(category.lines, query);
@@ -803,14 +846,14 @@ public class MainController implements CanvasListener {
             VBox content = new VBox(5);
             content.setPadding(new Insets(5));
             for (String type : nodes) {
-                content.getChildren().add(toolButton(type));
+                content.getChildren().add(paletteButton(type));
             }
             if (!lines.isEmpty()) {
                 Label title = new Label("Связи");
                 title.setFont(Font.font(Font.getDefault().getFamily(), FontWeight.BOLD, 12));
                 content.getChildren().add(title);
                 for (String type : lines) {
-                    content.getChildren().add(toolButton(type));
+                    content.getChildren().add(paletteButton(type));
                 }
             }
 
@@ -846,6 +889,16 @@ public class MainController implements CanvasListener {
     private void onGridToggled(ActionEvent event) {
         view.setGridVisible(gridCheckBox.isSelected());
         updateCanvas();
+    }
+
+    /** Кнопка палитры; если этот инструмент уже выбран, подсветка сохраняется и после пересборки палитры. */
+    private Button paletteButton(String type) {
+        Button button = toolButton(type);
+        if (addMode && type.equals(selectedType)) {
+            button.getStyleClass().add(ACTIVE_TOOL_CLASS);
+            activeButton = button;
+        }
+        return button;
     }
 
     private Button toolButton(String type) {
@@ -945,10 +998,6 @@ public class MainController implements CanvasListener {
 
     /** Сдвигает выбранный узел стрелкой клавиатуры на шаг сетки (или на 1 px, если сетка выключена). */
     private boolean nudgeSelected(KeyCode code) {
-        DiagramElement selected = view.getSelectedElement();
-        if (!(selected instanceof DiagramNode node)) {
-            return false;
-        }
         double step = view.getGridSize() > 1 ? view.getGridSize() : 1;
         double dx = 0, dy = 0;
         switch (code) {
@@ -960,10 +1009,17 @@ public class MainController implements CanvasListener {
                 return false;
             }
         }
-        controller.moveElement(node, node.getPosition().add(dx, dy));
-        updateCanvas();
-        view.select(node);
-        return true;
+        List<DiagramElement> selected = view.getSelectedElements();
+        if (selected.isEmpty()) {
+            return false;
+        }
+        if (selected.size() == 1 && selected.get(0) instanceof DiagramNode node) {
+            controller.moveElement(node, node.getPosition().add(dx, dy));
+            updateCanvas();
+            view.select(node);
+            return true;
+        }
+        return view.nudgeSelection(dx, dy);
     }
 
     /** Подсказки на кнопках нижней панели и на кнопках масштаба. */
