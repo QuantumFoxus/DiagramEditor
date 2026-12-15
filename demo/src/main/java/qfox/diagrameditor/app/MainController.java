@@ -46,12 +46,15 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.WritableImage;
@@ -180,9 +183,14 @@ public class MainController implements CanvasListener {
         fileChooser.getExtensionFilters().add(
                 new FileChooser.ExtensionFilter("Diagram files (*.dia)", "*.dia")
         );
+        File dir = lastDirectory();
+        if (dir != null) {
+            fileChooser.setInitialDirectory(dir);
+        }
 
         File file = fileChooser.showOpenDialog(MainPane.getScene().getWindow());
         if (file != null) {
+            rememberDirectory(file);
             openFile(file);
         }
     }
@@ -211,6 +219,7 @@ public class MainController implements CanvasListener {
             return true;
         }
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        styleDialog(alert);
         alert.setTitle(title);
         alert.setHeaderText(header);
         alert.setContentText("ВНИМАНИЕ! Имеются не сохраненные изменения.\nЖелаете сохранить?");
@@ -248,10 +257,15 @@ public class MainController implements CanvasListener {
                 new FileChooser.ExtensionFilter("Mermaid (*.mmd)", "*.mmd")
         );
 
+        File dir = lastDirectory();
+        if (dir != null) {
+            fileChooser.setInitialDirectory(dir);
+        }
         File file = fileChooser.showOpenDialog(MainPane.getScene().getWindow());
         if (file == null) {
             return;
         }
+        rememberDirectory(file);
         try {
             Memento memento = importFile(file);
             List<Memento.ElementData> elements = memento.getElementsData();
@@ -260,6 +274,7 @@ public class MainController implements CanvasListener {
                     + ". Теперь её можно править и сохранить как .dia.");
         } catch (Exception e) {
             Alert alert = new Alert(Alert.AlertType.ERROR);
+            styleDialog(alert);
             alert.setTitle("Импорт схемы");
             alert.setHeaderText("Схема не импортирована");
             alert.setContentText(e.getMessage() == null ? e.toString() : e.getMessage());
@@ -324,6 +339,7 @@ public class MainController implements CanvasListener {
     @FXML
     private void onExportClicked(ActionEvent event) {
         ChoiceDialog<String> scaleDialog = new ChoiceDialog<>("3 — для печати", "1 — как на экране", "2", "3 — для печати");
+        styleDialog(scaleDialog);
         scaleDialog.setTitle("Экспорт в PNG");
         scaleDialog.setHeaderText("Масштаб экспорта");
         scaleDialog.setContentText("Во сколько раз увеличить изображение:");
@@ -333,9 +349,14 @@ public class MainController implements CanvasListener {
             chooser.getExtensionFilters().add(
                     new FileChooser.ExtensionFilter("PNG Image (*.png)", "*.png")
             );
+            File dir = lastDirectory();
+            if (dir != null) {
+                chooser.setInitialDirectory(dir);
+            }
 
             File file = chooser.showSaveDialog(MainPane.getScene().getWindow());
             if (file != null) {
+                rememberDirectory(file);
                 exportPng(file, Double.parseDouble(choice.substring(0, 1)));
             }
         });
@@ -499,11 +520,58 @@ public class MainController implements CanvasListener {
         fileChooser.getExtensionFilters().add(
                 new FileChooser.ExtensionFilter("Diagram files (*.dia)", "*.dia")
         );
+        File dir = lastDirectory();
+        if (dir != null) {
+            fileChooser.setInitialDirectory(dir);
+        }
 
         File file = fileChooser.showSaveDialog(MainPane.getScene().getWindow());
         if (file != null) {
+            rememberDirectory(file);
             rememberFont();
             controller.saveToFile(file);
+        }
+    }
+
+    /** Оформляет диалог в текущей теме окна. */
+    private void styleDialog(Dialog<?> dialog) {
+        DialogPane pane = dialog.getDialogPane();
+        java.net.URL css = MainController.class.getResource("/qfox/diagrameditor/app.css");
+        if (css != null && !pane.getStylesheets().contains(css.toExternalForm())) {
+            pane.getStylesheets().add(css.toExternalForm());
+        }
+        pane.getStyleClass().removeAll(THEME_LIGHT, THEME_DARK);
+        pane.getStyleClass().add(darkTheme ? THEME_DARK : THEME_LIGHT);
+    }
+
+    /** Последний каталог, в котором открывали или сохраняли файл. */
+    private File lastDirectory() {
+        try {
+            String dir = PREFS.get("lastDir", "");
+            if (!dir.isEmpty()) {
+                File file = new File(dir);
+                if (file.isDirectory()) {
+                    return file;
+                }
+            }
+        } catch (RuntimeException e) {
+            // настройка недоступна — диалог откроется в каталоге по умолчанию
+        }
+        return null;
+    }
+
+    private void rememberDirectory(File file) {
+        if (file == null) {
+            return;
+        }
+        File dir = file.isDirectory() ? file : file.getParentFile();
+        if (dir == null) {
+            return;
+        }
+        try {
+            PREFS.put("lastDir", dir.getAbsolutePath());
+        } catch (RuntimeException e) {
+            // настройка не сохраняется — не мешаем работе
         }
     }
 
@@ -546,6 +614,8 @@ public class MainController implements CanvasListener {
                 ev.consume();
             } else if (ev.isControlDown() && (ev.getCode() == KeyCode.DIGIT0 || ev.getCode() == KeyCode.NUMPAD0)) {
                 zoomAtCenter(1.0);
+                ev.consume();
+            } else if (!ev.isControlDown() && !(ev.getTarget() instanceof TextInputControl) && nudgeSelected(ev.getCode())) {
                 ev.consume();
             } else if (ev.getCode() == KeyCode.DELETE) {
                 onDeleteClicked(null);
@@ -816,6 +886,29 @@ public class MainController implements CanvasListener {
         } catch (RuntimeException e) {
             // настройка темы не сохраняется — тема всё равно уже применена
         }
+    }
+
+    /** Сдвигает выбранный узел стрелкой клавиатуры на шаг сетки (или на 1 px, если сетка выключена). */
+    private boolean nudgeSelected(KeyCode code) {
+        DiagramElement selected = view.getSelectedElement();
+        if (!(selected instanceof DiagramNode node)) {
+            return false;
+        }
+        double step = view.getGridSize() > 1 ? view.getGridSize() : 1;
+        double dx = 0, dy = 0;
+        switch (code) {
+            case LEFT -> dx = -step;
+            case RIGHT -> dx = step;
+            case UP -> dy = -step;
+            case DOWN -> dy = step;
+            default -> {
+                return false;
+            }
+        }
+        controller.moveElement(node, node.getPosition().add(dx, dy));
+        updateCanvas();
+        view.select(node);
+        return true;
     }
 
     /** Подсказки на кнопках нижней панели и на кнопках масштаба. */
