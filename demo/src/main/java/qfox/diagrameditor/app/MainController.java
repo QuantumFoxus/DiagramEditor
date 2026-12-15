@@ -306,6 +306,7 @@ public class MainController implements CanvasListener {
         double savedZoom = zoom;
         double savedGrid = view.getGridSize();
         DiagramElement selected = view.getSelectedElement();
+        double savedLayoutX = canvasPane.getLayoutX(), savedLayoutY = canvasPane.getLayoutY();
 
         zoom = 1;
         applyZoom();
@@ -333,7 +334,9 @@ public class MainController implements CanvasListener {
             double offset = 10;
             SnapshotParameters params = new SnapshotParameters();
             params.setTransform(new Scale(scale, scale));
-            // окно задаётся в пикселях готового изображения, поэтому умножается на масштаб
+            // окно снимка задаётся в координатах родителя холста: холст временно ставится в начало координат
+            canvasPane.setLayoutX(0);
+            canvasPane.setLayoutY(0);
             params.setViewport(new Rectangle2D(
                     (minX - offset) * scale, (minY - offset) * scale,
                     (maxX - minX + offset * 2) * scale,
@@ -346,6 +349,8 @@ public class MainController implements CanvasListener {
         } catch (IOException e) {
             e.printStackTrace();
         } finally {
+            canvasPane.setLayoutX(savedLayoutX);
+            canvasPane.setLayoutY(savedLayoutY);
             view.setGridSize(savedGrid);
             zoom = savedZoom;
             applyZoom();
@@ -365,7 +370,7 @@ public class MainController implements CanvasListener {
         showDiagram();
     }
 
-    /** Ставит диаграмму в центр окна редактора по габаритам всех её элементов. */
+    /** Ставит диаграмму в центр окна редактора и, если она не помещается, уменьшает масштаб до видимой целиком. */
     private void showDiagram() {
         double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
         for (DiagramElement element : controller.getModel().getElements()) {
@@ -387,7 +392,19 @@ public class MainController implements CanvasListener {
         if (minX == Double.MAX_VALUE) {
             return;
         }
+        double viewportW = canvasScroll.getViewportBounds().getWidth();
+        double viewportH = canvasScroll.getViewportBounds().getHeight();
+        if (viewportW <= 0 || viewportH <= 0) {
+            Platform.runLater(this::showDiagram);
+            return;
+        }
+        double margin = 48;
+        double fit = Math.min(1.0, Math.min((viewportW - 2 * margin) / Math.max(1, maxX - minX),
+                (viewportH - 2 * margin) / Math.max(1, maxY - minY)));
+        zoom = Math.max(0.1, Math.min(10, fit));
+        applyZoom();
         centerOn((minX + maxX) / 2, (minY + maxY) / 2);
+        canvasScroll.layout();
     }
 
     /** Прокручивает холст так, чтобы точка диаграммы оказалась в центре видимой области. */
