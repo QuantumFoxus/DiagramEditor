@@ -39,7 +39,11 @@
     <center>
         <ScrollPane fx:id="canvasScroll" fitToHeight="false" fitToWidth="false" pannable="true">
             <content>
-                <Pane fx:id="canvasPane" prefHeight="9000" prefWidth="9000" style="-fx-background-color: white; -fx-border-color: black;" />
+                <Pane fx:id="canvasHost" prefHeight="13000.0" prefWidth="13000.0" style="-fx-background-color: #dddddd;">
+                    <children>
+                        <Pane fx:id="canvasPane" layoutX="2000.0" layoutY="2000.0" prefHeight="9000.0" prefWidth="9000.0" style="-fx-background-color: white; -fx-border-color: black;" />
+                    </children>
+                </Pane>
             </content>
         </ScrollPane>
     </center>

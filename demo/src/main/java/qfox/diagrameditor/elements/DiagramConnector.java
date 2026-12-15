@@ -266,6 +266,22 @@ public class DiagramConnector implements DiagramElement {
         invalidate();
     }
 
+    /** Убирает промежуточные точки, совпавшие с другой промежуточной точкой (при переносе точки на точку). */
+    public void removeDuplicatePoints() {
+        boolean changed = false;
+        for (int i = 0; i < points.size(); i++) {
+            for (int j = points.size() - 1; j > i; j--) {
+                if (points.get(i).distance(points.get(j)) < 0.01) {
+                    points.remove(j);
+                    changed = true;
+                }
+            }
+        }
+        if (changed) {
+            invalidate();
+        }
+    }
+
     /** Расстояние от точки до ломаной. */
     public double distanceToRoute(Point2D point) {
         List<Point2D> pts = route();

@@ -80,6 +80,9 @@ public class MainController implements CanvasListener {
     private Pane canvasPane;
 
     @FXML
+    private Pane canvasHost;
+
+    @FXML
     private Accordion elementsAccordion;
 
     @FXML
@@ -99,6 +102,9 @@ public class MainController implements CanvasListener {
 
     private double zoom = 1.0;
     private final double zoomFactor = 1.1;
+    private static final double CANVAS_SIZE = 9000;
+    private static final double CANVAS_PAD = 2000;      // запас вокруг холста: диаграмму у края можно поставить в центр окна
+    private Scale zoomScale;
 
     private DiagramController controller;
     private CanvasView view;
@@ -164,6 +170,8 @@ public class MainController implements CanvasListener {
         rememberFont();
         view.unselect();
         updateCanvas();
+        canvasScroll.setHvalue(0.5);
+        canvasScroll.setVvalue(0.5);
     }
 
     /**
@@ -357,23 +365,50 @@ public class MainController implements CanvasListener {
         showDiagram();
     }
 
-    /** Прокручивает холст к началу диаграммы: после открытия файла она должна быть в поле зрения. */
+    /** Ставит диаграмму в центр окна редактора по габаритам всех её элементов. */
     private void showDiagram() {
-        Double minX = null, minY = null;
+        double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
         for (DiagramElement element : controller.getModel().getElements()) {
-            minX = minX == null ? element.getPosition().getX() : Math.min(minX, element.getPosition().getX());
-            minY = minY == null ? element.getPosition().getY() : Math.min(minY, element.getPosition().getY());
+            if (element instanceof DiagramNode node) {
+                Point2D pos = node.getPosition(), size = node.getSize();
+                minX = Math.min(minX, pos.getX());
+                minY = Math.min(minY, pos.getY());
+                maxX = Math.max(maxX, pos.getX() + size.getX());
+                maxY = Math.max(maxY, pos.getY() + size.getY());
+            } else if (element instanceof DiagramConnector connector) {
+                for (Point2D p : connector.route()) {
+                    minX = Math.min(minX, p.getX());
+                    minY = Math.min(minY, p.getY());
+                    maxX = Math.max(maxX, p.getX());
+                    maxY = Math.max(maxY, p.getY());
+                }
+            }
         }
-        if (minX == null) {
+        if (minX == Double.MAX_VALUE) {
             return;
         }
-        double hMax = canvasPane.getWidth() - canvasScroll.getViewportBounds().getWidth();
-        double vMax = canvasPane.getHeight() - canvasScroll.getViewportBounds().getHeight();
+        centerOn((minX + maxX) / 2, (minY + maxY) / 2);
+    }
+
+    /** Прокручивает холст так, чтобы точка диаграммы оказалась в центре видимой области. */
+    private void centerOn(double x, double y) {
+        double viewportW = canvasScroll.getViewportBounds().getWidth();
+        double viewportH = canvasScroll.getViewportBounds().getHeight();
+        if (viewportW <= 0 || viewportH <= 0) {
+            Platform.runLater(() -> centerOn(x, y));
+            return;
+        }
+        double contentW = 2 * CANVAS_PAD + CANVAS_SIZE * zoom;
+        double contentH = 2 * CANVAS_PAD + CANVAS_SIZE * zoom;
+        double hMax = Math.max(0, contentW - viewportW);
+        double vMax = Math.max(0, contentH - viewportH);
+        double scrollLeft = CANVAS_PAD + x * zoom - viewportW / 2;
+        double scrollTop = CANVAS_PAD + y * zoom - viewportH / 2;
         if (hMax > 0) {
-            canvasScroll.setHvalue(Math.max(0, Math.min(1, (minX - 20) / hMax)));
+            canvasScroll.setHvalue(Math.max(0, Math.min(1, scrollLeft / hMax)));
         }
         if (vMax > 0) {
-            canvasScroll.setVvalue(Math.max(0, Math.min(1, (minY - 20) / vMax)));
+            canvasScroll.setVvalue(Math.max(0, Math.min(1, scrollTop / vMax)));
         }
     }
 
@@ -436,6 +471,9 @@ public class MainController implements CanvasListener {
             }
         });
 
+        zoomScale = new Scale(1, 1, 0, 0);
+        canvasPane.getTransforms().add(zoomScale);
+        applyZoom();
         canvasScroll.setHvalue(0.5);
         canvasScroll.setVvalue(0.5);
         canvasPane.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
@@ -485,26 +523,44 @@ public class MainController implements CanvasListener {
             }
         });
 
-        canvasPane.setOnScroll(event -> {
-            if (event.isControlDown()) {
-                double oldZoom = zoom;
-
-                if (event.getDeltaY() > 0) {
-                    zoom *= zoomFactor;
-                } else {
-                    zoom /= zoomFactor;
-                }
-
-                zoom = Math.max(0.1, Math.min(10, zoom));
-
-                applyZoom();
-
-                double f = zoom / oldZoom;
-                canvasPane.setLayoutX(canvasPane.getLayoutX() - (event.getX() - canvasPane.getLayoutX()) * (f - 1));
-                canvasPane.setLayoutY(canvasPane.getLayoutY() - (event.getY() - canvasPane.getLayoutY()) * (f - 1));
-
-                event.consume();
+        canvasScroll.addEventFilter(javafx.scene.input.ScrollEvent.SCROLL, event -> {
+            if (!event.isControlDown()) {
+                return;
             }
+            double oldZoom = zoom;
+            if (event.getDeltaY() > 0) {
+                zoom *= zoomFactor;
+            } else if (event.getDeltaY() < 0) {
+                zoom /= zoomFactor;
+            }
+            zoom = Math.max(0.1, Math.min(10, zoom));
+            if (Math.abs(zoom - oldZoom) < 1e-9) {
+                event.consume();
+                return;
+            }
+            Point2D pivot = canvasPane.sceneToLocal(event.getSceneX(), event.getSceneY());
+            // прежняя прокрутка в пикселях содержимого — до того, как область прокрутки поменяет размер
+            double viewportW = canvasScroll.getViewportBounds().getWidth();
+            double viewportH = canvasScroll.getViewportBounds().getHeight();
+            double hOldMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * oldZoom - viewportW);
+            double vOldMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * oldZoom - viewportH);
+            double scrollLeftOld = canvasScroll.getHvalue() * hOldMax;
+            double scrollTopOld = canvasScroll.getVvalue() * vOldMax;
+            applyZoom();
+            canvasScroll.layout();          // новый размер области прокрутки применяется до пересчёта позиции
+            double hNewMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * zoom - viewportW);
+            double vNewMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * zoom - viewportH);
+            // прокрутка сдвигается так, чтобы точка диаграммы под курсором осталась на месте
+            double scrollLeft = scrollLeftOld + pivot.getX() * (zoom - oldZoom);
+            double scrollTop = scrollTopOld + pivot.getY() * (zoom - oldZoom);
+            if (hNewMax > 0) {
+                canvasScroll.setHvalue(Math.max(0, Math.min(1, scrollLeft / hNewMax)));
+            }
+            if (vNewMax > 0) {
+                canvasScroll.setVvalue(Math.max(0, Math.min(1, scrollTop / vNewMax)));
+            }
+            canvasScroll.layout();          // прокрутка применяется сразу, без ожидания следующего кадра
+            event.consume();
         });
         view.setGridSize(values.get(3));
         Platform.runLater(() -> {
@@ -626,11 +682,15 @@ public class MainController implements CanvasListener {
     }
 
     private void applyZoom() {
-        if (canvasPane == null) {
+        if (canvasPane == null || zoomScale == null) {
             return;
         }
-        canvasPane.setScaleX(zoom);
-        canvasPane.setScaleY(zoom);
+        zoomScale.setX(zoom);
+        zoomScale.setY(zoom);
+        if (canvasHost != null) {
+            canvasHost.setPrefWidth(2 * CANVAS_PAD + CANVAS_SIZE * zoom);
+            canvasHost.setPrefHeight(2 * CANVAS_PAD + CANVAS_SIZE * zoom);
+        }
     }
 
     private void updateCanvas() {

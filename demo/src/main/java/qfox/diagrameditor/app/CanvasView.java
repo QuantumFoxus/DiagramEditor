@@ -34,6 +34,7 @@ public class CanvasView {
 
     private static final double SELECTION_POLYGON_OFFSET = 10;
     private static final double SNAP_DISTANCE = 8;       // на таком расстоянии конец связи «прилипает» к узлу
+    private static final double POINT_MERGE_DISTANCE = 6; // точка, отпущенная на другой точке излома, сливается с ней
 
     /** Что редактируется перетаскиванием маркера. */
     private enum Edit { NONE, END_FROM, END_TO, POINT, LABEL }
@@ -607,11 +608,28 @@ public class CanvasView {
 
         handle.setOnMouseReleased(e -> {
             if (editing(dc, Edit.POINT) && editIndex == index) {
+                mergeCoincidentPoint(dc, index);
                 endEdit(dc);
             }
             e.consume();
         });
         return handle;
+    }
+
+    /** Точка, отпущенная на другой промежуточной точке, сливается с ней — лишняя точка удаляется. */
+    private static void mergeCoincidentPoint(DiagramConnector dc, int index) {
+        List<Point2D> points = dc.getPoints();
+        if (index >= points.size()) {
+            return;
+        }
+        Point2D current = points.get(index);
+        for (int i = 0; i < points.size(); i++) {
+            if (i != index && points.get(i).distance(current) <= POINT_MERGE_DISTANCE) {
+                dc.setPoint(index, points.get(i));
+                dc.removeDuplicatePoints();
+                return;
+            }
+        }
     }
 
     /** Подпись связи перетаскивается мышью; её сдвиг запоминается относительно автоматического положения. */
