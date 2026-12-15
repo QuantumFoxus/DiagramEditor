@@ -11,11 +11,18 @@ import qfox.diagrameditor.memento.Memento;
 public class ArrangeCommand implements Command {
 
     private final Diagram diagram;
+    private final double grid;
     private Memento before;
     private Memento after;
 
     public ArrangeCommand(Diagram diagram) {
+        this(diagram, 0);
+    }
+
+    /** grid — шаг сетки, по которой выравниваются блоки (0 или 1 — без выравнивания). */
+    public ArrangeCommand(Diagram diagram, double grid) {
         this.diagram = diagram;
+        this.grid = grid;
     }
 
     @Override
@@ -25,7 +32,7 @@ public class ArrangeCommand implements Command {
             return;
         }
         before = diagram.createMemento();
-        DiagramArrange.arrange(diagram);
+        DiagramArrange.arrange(diagram, grid);
         after = diagram.createMemento();
     }
 

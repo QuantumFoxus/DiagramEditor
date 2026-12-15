@@ -63,6 +63,15 @@ public final class DiagramArrange {
 
     /** Упорядочивает диаграмму на месте; изменения обратимы (отмена через снимок модели). */
     public static void arrange(Diagram diagram) {
+        arrange(diagram, 0);
+    }
+
+    /**
+     * Упорядочивает диаграмму на месте; gridSize > 1 — блоки и рамки выравниваются по сетке
+     * с этим шагом (размеры кратны шагу, положение — на узлах сетки).
+     */
+    public static void arrange(Diagram diagram, double gridSize) {
+        double grid = gridSize > 1 ? gridSize : 0;
         List<DiagramNode> nodes = new ArrayList<>();
         List<DiagramConnector> connectors = new ArrayList<>();
         for (DiagramElement el : diagram.getElements()) {
@@ -99,15 +108,24 @@ public final class DiagramArrange {
                 members.put(frame, list);
             }
         }
-        // 3. раздвижка блоков и рамок
+        // 3. выравнивание по сетке и раздвижка блоков и рамок
+        if (grid > 0) {
+            for (DiagramNode node : nodes) {
+                snapNodeToGrid(node, grid);
+            }
+            refitFrames(members, grid);
+        }
         for (int round = 0; round < ROUNDS; round++) {
-            boolean moved = separateBlocks(nodes, connectors);
-            refitFrames(members);
-            boolean units = separateUnits(nodes, connectors, containers, members);
+            boolean moved = separateBlocks(nodes, connectors, grid);
+            refitFrames(members, grid);
+            boolean units = separateUnits(nodes, connectors, containers, members, grid);
             if (!moved && !units) {
                 break;
             }
-            refitFrames(members);
+            refitFrames(members, grid);
+        }
+        if (grid > 0) {
+            alignToCanvas(nodes, grid);
         }
         // 4. якоря на сторонах, маршруты, подписи
         computeAnchors(nodes, connectors);
@@ -130,6 +148,44 @@ public final class DiagramArrange {
             // центр фигуры остаётся на месте
             Point2D pos = node.getPosition();
             node.setPosition(new Point2D(pos.getX() - dw / 2, pos.getY() - dh / 2));
+        }
+    }
+
+    /** Выравнивает блок по сетке: размер вверх до кратного шагу, положение — к ближайшему узлу сетки. */
+    private static void snapNodeToGrid(DiagramNode node, double grid) {
+        Point2D size = node.getSize(), pos = node.getPosition();
+        if (!isLabelNode(node)) {
+            double w = Math.ceil(size.getX() / grid - 1e-9) * grid;
+            double h = Math.ceil(size.getY() / grid - 1e-9) * grid;
+            if (Math.abs(w - size.getX()) > 0.01 || Math.abs(h - size.getY()) > 0.01) {
+                node.setSize(new Point2D(w, h));
+            }
+        }
+        double x = Math.round(pos.getX() / grid) * grid;
+        double y = Math.round(pos.getY() / grid) * grid;
+        if (Math.abs(x - pos.getX()) > 0.01 || Math.abs(y - pos.getY()) > 0.01) {
+            node.setPosition(new Point2D(x, y));
+        }
+    }
+
+    /** Сдвигает всю схему кратным шагу сетки, если после раздвижки что-то ушло в отрицательные координаты. */
+    private static void alignToCanvas(List<DiagramNode> nodes, double grid) {
+        double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE;
+        for (DiagramNode node : nodes) {
+            minX = Math.min(minX, node.getPosition().getX());
+            minY = Math.min(minY, node.getPosition().getY());
+        }
+        if (minX == Double.MAX_VALUE) {
+            return;
+        }
+        double dx = minX < 0 ? Math.ceil(-minX / grid) * grid : 0;
+        double dy = minY < 0 ? Math.ceil(-minY / grid) * grid : 0;
+        if (dx == 0 && dy == 0) {
+            return;
+        }
+        for (DiagramNode node : nodes) {
+            Point2D p = node.getPosition();
+            node.setPosition(new Point2D(p.getX() + dx, p.getY() + dy));
         }
     }
 
@@ -214,18 +270,19 @@ public final class DiagramArrange {
         }
     }
 
-    private static boolean separateBlocks(List<DiagramNode> nodes, List<DiagramConnector> connectors) {
+    private static boolean separateBlocks(List<DiagramNode> nodes, List<DiagramConnector> connectors, double grid) {
         List<Item> items = new ArrayList<>();
         for (DiagramNode node : nodes) {
             if (!FRAME_TYPES.contains(node.getType())) {
                 items.add(new NodeItem(node));
             }
         }
-        return separate(items, connectors);
+        return separate(items, connectors, grid);
     }
 
     private static boolean separateUnits(List<DiagramNode> nodes, List<DiagramConnector> connectors,
-                                         List<DiagramNode> containers, Map<DiagramNode, List<DiagramNode>> members) {
+                                         List<DiagramNode> containers, Map<DiagramNode, List<DiagramNode>> members,
+                                         double grid) {
         List<Item> units = new ArrayList<>();
         Set<DiagramNode> inUnit = Collections.newSetFromMap(new IdentityHashMap<>());
         for (DiagramNode frame : containers) {
@@ -242,11 +299,11 @@ public final class DiagramArrange {
             }
             units.add(new NodeItem(node));
         }
-        return separate(units, connectors);
+        return separate(units, connectors, grid);
     }
 
     /** Раздвигает элементы, пока зазор в каждой паре не станет не меньше требуемого. */
-    private static boolean separate(List<Item> items, List<DiagramConnector> connectors) {
+    private static boolean separate(List<Item> items, List<DiagramConnector> connectors, double grid) {
         boolean any = false;
         for (int iter = 0; iter < SEPARATE_ITERATIONS; iter++) {
             boolean changed = false;
@@ -287,13 +344,35 @@ public final class DiagramArrange {
                             dy = (cbY >= caY ? 1 : -1) * Math.max(0, pushY);
                         }
                     }
-                    if (Math.abs(dx) + Math.abs(dy) < 1e-6) {
-                        continue;
-                    }
                     boolean aLabel = a.label(), bLabel = b.label();
-                    double wa = aLabel && !bLabel ? 1 : !aLabel && bLabel ? 0 : 0.5;
-                    a.move(-dx * wa, -dy * wa);
-                    b.move(dx * (1 - wa), dy * (1 - wa));
+                    if (grid > 1) {
+                        // шаг раздвижки кратен сетке; правый сдвигается вправо, нижний — вниз:
+                        // порядок элементов не нарушается, поэтому раздвижка сходится без колебаний
+                        if (Math.abs(dx) > 1e-9) {
+                            double q = Math.ceil(Math.abs(dx) / grid - 1e-9) * grid;
+                            if (caX <= cbX) {
+                                b.move(q, 0);
+                            } else {
+                                a.move(q, 0);
+                            }
+                        } else if (Math.abs(dy) > 1e-9) {
+                            double q = Math.ceil(Math.abs(dy) / grid - 1e-9) * grid;
+                            if (caY <= cbY) {
+                                b.move(0, q);
+                            } else {
+                                a.move(0, q);
+                            }
+                        } else {
+                            continue;
+                        }
+                    } else {
+                        if (Math.abs(dx) + Math.abs(dy) < 1e-6) {
+                            continue;
+                        }
+                        double wa = aLabel && !bLabel ? 1 : !aLabel && bLabel ? 0 : 0.5;
+                        a.move(-dx * wa, -dy * wa);
+                        b.move(dx * (1 - wa), dy * (1 - wa));
+                    }
                     changed = true;
                     any = true;
                 }
@@ -303,6 +382,14 @@ public final class DiagramArrange {
             }
         }
         return any;
+    }
+
+    /** Сдвиг, округлённый вверх до кратного шагу сетки (по знаку). */
+    private static double quantize(double delta, double grid) {
+        if (Math.abs(delta) < 1e-9) {
+            return 0;
+        }
+        return Math.signum(delta) * Math.ceil(Math.abs(delta) / grid - 1e-9) * grid;
     }
 
     /** Требуемый зазор между элементами: для блоков — по наконечникам их связей, для надписей — небольшой. */
@@ -345,7 +432,11 @@ public final class DiagramArrange {
 
     // ------------------------------------------------------------------ рамки групп
 
-    private static void refitFrames(Map<DiagramNode, List<DiagramNode>> members) {
+    private static void refitFrames(Map<DiagramNode, List<DiagramNode>> members, double grid) {
+        double pad = grid > 1 ? Math.ceil(PAD / grid) * grid : PAD;
+        double titlePad = grid > 1 ? Math.ceil(TITLE / grid) * grid : TITLE;
+        double minW = grid > 1 ? Math.ceil(40 / grid) * grid : 40;
+        double minH = grid > 1 ? Math.ceil(60 / grid) * grid : 60;
         Font bold = TextShape.getDefaultFont() == null ? null
                 : Font.font(TextShape.getDefaultFont().getFamily(), FontWeight.BOLD, TextShape.getDefaultFont().getSize());
         for (Map.Entry<DiagramNode, List<DiagramNode>> e : members.entrySet()) {
@@ -367,10 +458,14 @@ public final class DiagramArrange {
             if (!title.isBlank() && TextMetrics.ready() && bold != null) {
                 titleW = TextMetrics.width(title.replace('\n', ' '), bold, 6) + 4;
             }
-            double w = Math.max(x1 - x0 + 2 * PAD, titleW);
-            double h = (y1 - y0) + TITLE + PAD;
-            frame.setPosition(new Point2D(x0 - PAD, y0 - TITLE));
-            frame.setSize(new Point2D(Math.max(w, 40), Math.max(h, 60)));
+            double w = Math.max(x1 - x0 + 2 * pad, titleW);
+            double h = (y1 - y0) + titlePad + pad;
+            if (grid > 1) {
+                w = Math.ceil(w / grid - 1e-9) * grid;
+                h = Math.ceil(h / grid - 1e-9) * grid;
+            }
+            frame.setPosition(new Point2D(x0 - pad, y0 - titlePad));
+            frame.setSize(new Point2D(Math.max(w, minW), Math.max(h, minH)));
         }
     }
 

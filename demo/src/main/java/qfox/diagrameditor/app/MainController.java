@@ -270,7 +270,7 @@ public class MainController implements CanvasListener {
      * и возвращает находки проверки после упорядочивания. Действие отменяется как обычная правка.
      */
     public List<Issue> arrangeCurrent() {
-        controller.arrangeDiagram();
+        controller.arrangeDiagram(view.getGridSize());
         view.unselect();
         applyDiagramFont();
         updateCanvas();
