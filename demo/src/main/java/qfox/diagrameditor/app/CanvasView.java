@@ -56,6 +56,7 @@ public class CanvasView {
     private double dragStartX;
     private double dragStartY;
     private double gridSize = 0;
+    private boolean gridVisible = true;
 
     private CanvasListener listener;
     private Supplier<String> linkTool;   // тип связи, которую нужно провести мышью; null — инструмент не активен
@@ -933,8 +934,13 @@ public class CanvasView {
         );
     }
 
+    /** Показывать ли сетку на холсте (на экспорт PNG и проверки не влияет). */
+    public void setGridVisible(boolean visible) {
+        gridVisible = visible;
+    }
+
     private void drawGrid() {
-        if (gridSize <= 1) {
+        if (gridSize <= 1 || !gridVisible) {
             return;
         }
 

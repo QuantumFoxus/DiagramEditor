@@ -129,6 +129,12 @@
     -fx-background-color: transparent;
 }
 
+.filter-field {
+    -fx-background-radius: 7;
+    -fx-padding: 5 8 5 8;
+    -fx-prompt-text-fill: -fx-chrome-muted;
+}
+
 .palette-button {
     -fx-background-color: transparent;
     -fx-background-radius: 6;

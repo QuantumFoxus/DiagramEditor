@@ -3,10 +3,12 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Accordion?>
 <?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.Spinner?>
+<?import javafx.scene.control.TextField?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Pane?>
@@ -25,6 +27,7 @@
             </padding>
 
             <!-- add elements: разделы по нотациям заполняются в initPalette -->
+            <TextField fx:id="paletteFilter" promptText="Поиск элемента…" styleClass="filter-field" />
             <Accordion fx:id="elementsAccordion" minHeight="380.0" styleClass="elements-accordion" VBox.vgrow="ALWAYS" />
 
             <!-- element parameters -->
@@ -64,6 +67,7 @@
                             </font>
                         </Label>
                         <Spinner fx:id="GridSizeSpinner" editable="false" prefHeight="25.0" prefWidth="65.0" />
+                        <CheckBox fx:id="gridCheckBox" onAction="#onGridToggled" selected="true" text="Сетка" />
                     </children>
                 </HBox>
                 <HBox alignment="CENTER" spacing="5">
@@ -75,6 +79,19 @@
                         </Label>
                         <ComboBox fx:id="fontBox" prefHeight="25.0" prefWidth="150.0" />
                         <Spinner fx:id="fontSizeSpinner" editable="false" prefHeight="25.0" prefWidth="65.0" />
+                    </children>
+                </HBox>
+                <HBox alignment="CENTER" spacing="5">
+                    <children>
+                        <Label styleClass="field-label" text="Масштаб:">
+                            <font>
+                                <Font size="14.0" />
+                            </font>
+                        </Label>
+                        <Button onAction="#onZoomOutClicked" styleClass="action-button" text="−" />
+                        <Label fx:id="zoomLabel" alignment="CENTER" minWidth="52.0" styleClass="field-label" text="100%" />
+                        <Button onAction="#onZoomInClicked" styleClass="action-button" text="+" />
+                        <Button onAction="#onZoomResetClicked" styleClass="action-button" text="1:1" />
                     </children>
                 </HBox>
                 <Region HBox.hgrow="ALWAYS" />

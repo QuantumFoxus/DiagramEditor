@@ -112,6 +112,15 @@ public class MainController implements CanvasListener {
     @FXML
     private Button themeButton;
 
+    @FXML
+    private Label zoomLabel;
+
+    @FXML
+    private TextField paletteFilter;
+
+    @FXML
+    private CheckBox gridCheckBox;
+
     private boolean darkTheme;
 
     private double zoom = 1.0;
@@ -510,6 +519,8 @@ public class MainController implements CanvasListener {
         applyTheme();
         themeButton.setTooltip(new Tooltip("Переключить светлую или тёмную тему оформления"));
         initPalette();
+        paletteFilter.textProperty().addListener((o, a, b) -> initPalette());
+        gridCheckBox.setTooltip(new Tooltip("Показать или скрыть сетку холста"));
         initFontControls();
         TextMetrics.attach(MainPane);     // эталонная надпись для замера текста при импорте схем
 
@@ -520,6 +531,22 @@ public class MainController implements CanvasListener {
             } else if (ev.isControlDown() && ev.getCode() == KeyCode.Y) {
                 onRedoClicked(null);
                 ev.consume();
+            } else if (ev.isControlDown() && ev.getCode() == KeyCode.S) {
+                SaveFile();
+                ev.consume();
+            } else if (ev.isControlDown() && ev.getCode() == KeyCode.O) {
+                onLoadClicked(null);
+                ev.consume();
+            } else if (ev.isControlDown() && (ev.getCode() == KeyCode.EQUALS || ev.getCode() == KeyCode.PLUS
+                    || ev.getCode() == KeyCode.ADD)) {
+                zoomAtCenter(zoom * zoomFactor);
+                ev.consume();
+            } else if (ev.isControlDown() && (ev.getCode() == KeyCode.MINUS || ev.getCode() == KeyCode.SUBTRACT)) {
+                zoomAtCenter(zoom / zoomFactor);
+                ev.consume();
+            } else if (ev.isControlDown() && (ev.getCode() == KeyCode.DIGIT0 || ev.getCode() == KeyCode.NUMPAD0)) {
+                zoomAtCenter(1.0);
+                ev.consume();
             } else if (ev.getCode() == KeyCode.DELETE) {
                 onDeleteClicked(null);
                 ev.consume();
@@ -528,6 +555,8 @@ public class MainController implements CanvasListener {
                 ev.consume();
             }
         });
+        initActionTooltips();
+        showPropertiesPlaceholder();
 
         canvasPane.setOnMouseClicked(event -> {
             if (addMode) {
@@ -624,40 +653,12 @@ public class MainController implements CanvasListener {
             if (!event.isControlDown()) {
                 return;
             }
-            double oldZoom = zoom;
-            if (event.getDeltaY() > 0) {
-                zoom *= zoomFactor;
-            } else if (event.getDeltaY() < 0) {
-                zoom /= zoomFactor;
-            }
-            zoom = Math.max(0.1, Math.min(10, zoom));
-            if (Math.abs(zoom - oldZoom) < 1e-9) {
+            if (event.getDeltaY() == 0) {
                 event.consume();
                 return;
             }
-            autoCenter = false;             // масштаб выбран вручную: при смене размера окна вид не перестраивается
-            Point2D pivot = canvasPane.sceneToLocal(event.getSceneX(), event.getSceneY());
-            // прежняя прокрутка в пикселях содержимого — до того, как область прокрутки поменяет размер
-            double viewportW = canvasScroll.getViewportBounds().getWidth();
-            double viewportH = canvasScroll.getViewportBounds().getHeight();
-            double hOldMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * oldZoom - viewportW);
-            double vOldMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * oldZoom - viewportH);
-            double scrollLeftOld = canvasScroll.getHvalue() * hOldMax;
-            double scrollTopOld = canvasScroll.getVvalue() * vOldMax;
-            applyZoom();
-            canvasScroll.layout();          // новый размер области прокрутки применяется до пересчёта позиции
-            double hNewMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * zoom - viewportW);
-            double vNewMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * zoom - viewportH);
-            // прокрутка сдвигается так, чтобы точка диаграммы под курсором осталась на месте
-            double scrollLeft = scrollLeftOld + pivot.getX() * (zoom - oldZoom);
-            double scrollTop = scrollTopOld + pivot.getY() * (zoom - oldZoom);
-            if (hNewMax > 0) {
-                canvasScroll.setHvalue(Math.max(0, Math.min(1, scrollLeft / hNewMax)));
-            }
-            if (vNewMax > 0) {
-                canvasScroll.setVvalue(Math.max(0, Math.min(1, scrollTop / vNewMax)));
-            }
-            canvasScroll.layout();          // прокрутка применяется сразу, без ожидания следующего кадра
+            double newZoom = event.getDeltaY() > 0 ? zoom * zoomFactor : zoom / zoomFactor;
+            applyZoomAt(newZoom, event.getSceneX(), event.getSceneY());
             event.consume();
         });
         view.setGridSize(values.get(3));
@@ -668,18 +669,24 @@ public class MainController implements CanvasListener {
 
     /** Палитра: по разделу на каждую нотацию, в разделе — элементы и связи. */
     private void initPalette() {
+        String query = paletteFilter == null ? "" : paletteFilter.getText().trim().toLowerCase();
         elementsAccordion.getPanes().clear();
         for (NotationShapes.Category category : NotationShapes.CATEGORIES) {
+            List<String> nodes = matches(category.nodes, query);
+            List<String> lines = matches(category.lines, query);
+            if (!query.isEmpty() && nodes.isEmpty() && lines.isEmpty()) {
+                continue;
+            }
             VBox content = new VBox(5);
             content.setPadding(new Insets(5));
-            for (String type : category.nodes) {
+            for (String type : nodes) {
                 content.getChildren().add(toolButton(type));
             }
-            if (category.lines.length > 0) {
+            if (!lines.isEmpty()) {
                 Label title = new Label("Связи");
                 title.setFont(Font.font(Font.getDefault().getFamily(), FontWeight.BOLD, 12));
                 content.getChildren().add(title);
-                for (String type : category.lines) {
+                for (String type : lines) {
                     content.getChildren().add(toolButton(type));
                 }
             }
@@ -688,9 +695,34 @@ public class MainController implements CanvasListener {
             scroll.setFitToWidth(true);
             scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
             TitledPane pane = new TitledPane(category.title, scroll);
-            pane.setAnimated(false);
+            pane.setAnimated(true);
             elementsAccordion.getPanes().add(pane);
         }
+        if (!elementsAccordion.getPanes().isEmpty()) {
+            elementsAccordion.setExpandedPane(elementsAccordion.getPanes().get(0));
+        }
+    }
+
+    /** Элементы раздела, подходящие под строку поиска (по названию или описанию). */
+    private static List<String> matches(String[] types, String query) {
+        List<String> result = new ArrayList<>();
+        for (String type : types) {
+            if (query.isEmpty() || type.toLowerCase().contains(query)) {
+                result.add(type);
+            } else {
+                String description = NotationShapes.descriptionOf(type);
+                if (description != null && description.toLowerCase().contains(query)) {
+                    result.add(type);
+                }
+            }
+        }
+        return result;
+    }
+
+    @FXML
+    private void onGridToggled(ActionEvent event) {
+        view.setGridVisible(gridCheckBox.isSelected());
+        updateCanvas();
     }
 
     private Button toolButton(String type) {
@@ -786,6 +818,101 @@ public class MainController implements CanvasListener {
         }
     }
 
+    /** Подсказки на кнопках нижней панели и на кнопках масштаба. */
+    private void initActionTooltips() {
+        for (Node node : MainPane.lookupAll(".button")) {
+            if (node instanceof Button b && b.getTooltip() == null && b.getText() != null) {
+                String tip = switch (b.getText()) {
+                    case "Сохранить" -> "Сохранить схему в файл .dia (Ctrl+S)";
+                    case "Загрузить" -> "Открыть сохранённую схему .dia (Ctrl+O)";
+                    case "Импорт…" -> "Импортировать схему draw.io, модель записки или Mermaid";
+                    case "Упорядочить" -> "Автоматически расставить блоки, связи и подписи по требованиям";
+                    case "Создать" -> "Создать новую пустую диаграмму";
+                    case "Экспорт в .png" -> "Сохранить схему в рисунок PNG";
+                    case "Удалить" -> "Удалить выбранный элемент (Delete)";
+                    case "Отменить" -> "Отменить последнее действие (Ctrl+Z)";
+                    case "Вернуть" -> "Повторить отменённое действие (Ctrl+Y)";
+                    case "−" -> "Уменьшить масштаб (Ctrl+−)";
+                    case "+" -> "Увеличить масштаб (Ctrl++)";
+                    case "1:1" -> "Масштаб 100% (Ctrl+0)";
+                    default -> null;
+                };
+                if (tip != null) {
+                    b.setTooltip(new Tooltip(tip));
+                }
+            }
+        }
+    }
+
+    /** Заглушка панели параметров, когда ни один элемент не выбран. */
+    private void showPropertiesPlaceholder() {
+        Label empty = new Label("Элемент не выбран.\nЩёлкните по фигуре или связи на холсте, чтобы изменить её параметры.");
+        empty.setWrapText(true);
+        empty.setOpacity(0.6);
+        VBox box = new VBox(empty);
+        box.setPadding(new Insets(8));
+        propertiesPane.setContent(box);
+    }
+
+    /** Масштабирование кнопками и с клавиатуры: опорная точка — центр видимой области. */
+    private void zoomAtCenter(double newZoom) {
+        double viewportW = canvasScroll.getViewportBounds().getWidth();
+        double viewportH = canvasScroll.getViewportBounds().getHeight();
+        if (viewportW <= 0 || viewportH <= 0) {
+            return;
+        }
+        Point2D center = canvasScroll.localToScene(viewportW / 2, viewportH / 2);
+        applyZoomAt(newZoom, center.getX(), center.getY());
+    }
+
+    @FXML
+    private void onZoomInClicked(ActionEvent event) {
+        zoomAtCenter(zoom * zoomFactor);
+    }
+
+    @FXML
+    private void onZoomOutClicked(ActionEvent event) {
+        zoomAtCenter(zoom / zoomFactor);
+    }
+
+    @FXML
+    private void onZoomResetClicked(ActionEvent event) {
+        zoomAtCenter(1.0);
+    }
+
+    /** Меняет масштаб, сохраняя точку холста под курсором (sceneX, sceneY) на месте. */
+    private void applyZoomAt(double newZoom, double sceneX, double sceneY) {
+        newZoom = Math.max(0.1, Math.min(10, newZoom));
+        double oldZoom = zoom;
+        if (Math.abs(newZoom - oldZoom) < 1e-9) {
+            return;
+        }
+        zoom = newZoom;
+        autoCenter = false;                 // масштаб выбран вручную: при смене размера окна вид не перестраивается
+        Point2D pivot = canvasPane.sceneToLocal(sceneX, sceneY);
+        // прежняя прокрутка в пикселях содержимого — до того, как область прокрутки поменяет размер
+        double viewportW = canvasScroll.getViewportBounds().getWidth();
+        double viewportH = canvasScroll.getViewportBounds().getHeight();
+        double hOldMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * oldZoom - viewportW);
+        double vOldMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * oldZoom - viewportH);
+        double scrollLeftOld = canvasScroll.getHvalue() * hOldMax;
+        double scrollTopOld = canvasScroll.getVvalue() * vOldMax;
+        applyZoom();
+        canvasScroll.layout();              // новый размер области прокрутки применяется до пересчёта позиции
+        double hNewMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * zoom - viewportW);
+        double vNewMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * zoom - viewportH);
+        // прокрутка сдвигается так, чтобы точка диаграммы под курсором осталась на месте
+        double scrollLeft = scrollLeftOld + pivot.getX() * (zoom - oldZoom);
+        double scrollTop = scrollTopOld + pivot.getY() * (zoom - oldZoom);
+        if (hNewMax > 0) {
+            canvasScroll.setHvalue(Math.max(0, Math.min(1, scrollLeft / hNewMax)));
+        }
+        if (vNewMax > 0) {
+            canvasScroll.setVvalue(Math.max(0, Math.min(1, scrollTop / vNewMax)));
+        }
+        canvasScroll.layout();              // прокрутка применяется сразу, без ожидания следующего кадра
+    }
+
     private void initFontControls() {
         fontBox.getItems().addAll(FONTS);
         fontBox.setValue(TextShape.getDefaultFont().getFamily());
@@ -843,6 +970,9 @@ public class MainController implements CanvasListener {
             canvasHost.setPrefWidth(2 * CANVAS_PAD + CANVAS_SIZE * zoom);
             canvasHost.setPrefHeight(2 * CANVAS_PAD + CANVAS_SIZE * zoom);
         }
+        if (zoomLabel != null) {
+            zoomLabel.setText(Math.round(zoom * 100) + "%");
+        }
     }
 
     private void updateCanvas() {
@@ -853,7 +983,9 @@ public class MainController implements CanvasListener {
         VBox content = new VBox(5);
         content.setPadding(new Insets(5));
         String type = element.getType();
-        content.getChildren().add(new Label(ShapesFactory.isConnectorType(type) ? "Связь: " + type : "Элемент: " + type));
+        Label titleLabel = new Label(ShapesFactory.isConnectorType(type) ? "Связь: " + type : "Элемент: " + type);
+        titleLabel.getStyleClass().add("section-title");
+        content.getChildren().add(titleLabel);
 
         boolean isNode = element instanceof DiagramNode;
         Point2D pos = element.getPosition(), size = element.getSize();
@@ -870,6 +1002,7 @@ public class MainController implements CanvasListener {
         }
 
         Button applyBtn = new Button("Применить");
+        applyBtn.getStyleClass().add("primary-button");
         String[] texts = element.getTexts();
         String[] names = ShapesFactory.textNames(type);
         TextArea[] areas = new TextArea[texts.length];
@@ -985,7 +1118,7 @@ public class MainController implements CanvasListener {
     public void onElementUnselected() {
         lastSelected = null;
         firstText = null;
-        propertiesPane.setContent(null);
+        showPropertiesPlaceholder();
     }
 
     @Override
