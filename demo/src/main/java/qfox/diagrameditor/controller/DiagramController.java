@@ -3,13 +3,17 @@ package qfox.diagrameditor.controller;
 import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 
 import qfox.diagrameditor.command.AddElementCommand;
 import qfox.diagrameditor.command.ArrangeCommand;
 import qfox.diagrameditor.command.CommandInvoker;
 import qfox.diagrameditor.command.EditConnectorCommand;
 import qfox.diagrameditor.command.MoveElementCommand;
+import qfox.diagrameditor.command.MoveElementsCommand;
 import qfox.diagrameditor.command.RemoveElementCommand;
+import qfox.diagrameditor.command.RemoveElementsCommand;
 import qfox.diagrameditor.command.ResizeElementCommand;
 import qfox.diagrameditor.command.UpdateElementCommand;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
@@ -76,6 +80,16 @@ public class DiagramController {
         System.out.println("Element moved on: " + newPos.toString());
     }
 
+    /** Переносит группу выделенных элементов одним действием (отменяется целиком). */
+    public void moveElements(List<DiagramElement> elements, Map<DiagramNode, Point2D> newPositions,
+                             Map<DiagramConnector, ConnectorState> newStates) {
+        if (elements == null || elements.isEmpty()) {
+            return;
+        }
+        invoker.executeCommand(new MoveElementsCommand(model, elements, newPositions, newStates));
+        System.out.println("Elements moved: " + elements.size());
+    }
+
     public void updateElement(DiagramElement element, Point2D newPos, Point2D newSize, String[] newTexts) {
         updateElement(element, newPos, newSize, newTexts, null, null);
     }
@@ -104,6 +118,15 @@ public class DiagramController {
     public void removeElement(DiagramElement element) {
         invoker.executeCommand(new RemoveElementCommand(model, element));
         System.out.println("Element removed");
+    }
+
+    /** Удаляет несколько выбранных элементов одной командой (отмена возвращает все). */
+    public void removeElements(List<DiagramElement> elements) {
+        if (elements == null || elements.isEmpty()) {
+            return;
+        }
+        invoker.executeCommand(new RemoveElementsCommand(model, elements));
+        System.out.println("Elements removed: " + elements.size());
     }
 
     public Diagram getModel() {

@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.prefs.Preferences;
 
@@ -167,7 +168,12 @@ public class MainController implements CanvasListener {
 
     @FXML
     private void onDeleteClicked(ActionEvent event) {
-        if (lastSelected != null) {
+        List<DiagramElement> selected = view.getSelectedElements();
+        if (selected.size() > 1) {
+            controller.removeElements(selected);
+            updateCanvas();
+            view.unselect();
+        } else if (lastSelected != null) {
             controller.removeElement(lastSelected);
             updateCanvas();
             view.unselect();
@@ -629,6 +635,9 @@ public class MainController implements CanvasListener {
             } else if (ev.getCode() == KeyCode.ESCAPE && addMode) {
                 setTool("none", null);
                 ev.consume();
+            } else if (ev.getCode() == KeyCode.ESCAPE && view.hasSelection()) {
+                view.unselect();
+                ev.consume();
             }
         });
         initActionTooltips();
@@ -685,9 +694,8 @@ public class MainController implements CanvasListener {
                 updateCanvas();
                 List<DiagramElement> elements = controller.getModel().getElements();
                 view.select(elements.get(elements.size() - 1));    // текст нового элемента сразу виден в панели параметров
-            } else if (event.getTarget() == canvasPane) {
-                view.unselect();
             }
+            // щелчок по пустому месту и выделение областью обрабатывает CanvasView
         });
 
         zoomScale = new Scale(1, 1, 0, 0);
@@ -1153,7 +1161,7 @@ public class MainController implements CanvasListener {
         if (redoButton != null) {
             redoButton.setDisable(controller.isRedoEmpty());
         }
-        if (lastSelected == null && propertiesPane != null) {
+        if (lastSelected == null && !view.hasSelection() && propertiesPane != null) {
             showPropertiesPlaceholder();
         }
     }
@@ -1262,6 +1270,34 @@ public class MainController implements CanvasListener {
         fade.play();
     }
 
+    /** Панель параметров при групповом выделении: состав группы и подсказка о переносе. */
+    private void showMultiSelection(List<DiagramElement> selected) {
+        int nodes = 0, links = 0;
+        for (DiagramElement element : selected) {
+            if (element instanceof DiagramNode) {
+                nodes++;
+            } else {
+                links++;
+            }
+        }
+        Label title = new Label("Выбрано элементов: " + selected.size());
+        title.getStyleClass().add("section-title");
+        Label counts = new Label("Фигур — " + nodes + ", связей — " + links + ".");
+        counts.setOpacity(0.75);
+        Label hint = new Label("Перетащите любой выделенный блок, чтобы переместить всю группу. "
+                + "Delete — удалить выбранное, Esc или щелчок по пустому месту — снять выделение.");
+        hint.setWrapText(true);
+        hint.setOpacity(0.65);
+        VBox box = new VBox(6, title, counts, hint);
+        box.setPadding(new Insets(8));
+        box.setOpacity(0);
+        propertiesPane.setContent(box);
+        FadeTransition fade = new FadeTransition(Duration.millis(140), box);
+        fade.setFromValue(0);
+        fade.setToValue(1);
+        fade.play();
+    }
+
     private static TextField numberField(double value) {
         TextField field = new TextField(Double.isFinite(value) ? String.valueOf(Math.round(value * 10) / 10.0) : "0");
         return field;
@@ -1294,6 +1330,13 @@ public class MainController implements CanvasListener {
     }
 
     @Override
+    public void onElementsSelected(List<DiagramElement> elements) {
+        lastSelected = null;
+        firstText = null;
+        showMultiSelection(elements);
+    }
+
+    @Override
     public void onElementUnselected() {
         lastSelected = null;
         firstText = null;
@@ -1314,6 +1357,13 @@ public class MainController implements CanvasListener {
     @Override
     public void onElementMoveFinished(DiagramElement element, Point2D newPos) {
         controller.moveElement(element, newPos);
+        updateCanvas();
+    }
+
+    @Override
+    public void onElementsMoved(List<DiagramElement> elements, Map<DiagramNode, Point2D> newPositions,
+                                Map<DiagramConnector, ConnectorState> newStates) {
+        controller.moveElements(elements, newPositions, newStates);
         updateCanvas();
     }
 
