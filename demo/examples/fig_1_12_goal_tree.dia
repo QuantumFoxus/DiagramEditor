@@ -1,0 +1,1108 @@
+{
+ "name": "Дерево целей",
+ "date": "2026-12-14 14:44:18",
+ "fontName": "Times New Roman",
+ "fontSize": 12,
+ "elementsData": [
+  {
+   "type": "Box",
+   "posX": 77.2,
+   "posY": 99.4,
+   "sizeX": 195.5,
+   "sizeY": 47.7,
+   "texts": [
+    "Приём заявок через диспетчера"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 77.2,
+   "posY": 191.4,
+   "sizeX": 195.5,
+   "sizeY": 47.7,
+   "texts": [
+    "Затраты времени на регистрацию"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 301.5,
+   "posY": 137.7,
+   "sizeX": 184.0,
+   "sizeY": 63.0,
+   "texts": [
+    "Единая точка регистрации обращений"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 77.2,
+   "posY": 253.3,
+   "sizeX": 195.5,
+   "sizeY": 61.8,
+   "texts": [
+    "Задержки выполнения, претензии по срокам (SLA)"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 77.2,
+   "posY": 345.3,
+   "sizeX": 195.5,
+   "sizeY": 61.8,
+   "texts": [
+    "Расхождения с контрольными значениями"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 301.5,
+   "posY": 298.7,
+   "sizeX": 184.0,
+   "sizeY": 63.0,
+   "texts": [
+    "Автоматический расчёт сроков и контроль исполнения"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 77.2,
+   "posY": 414.3,
+   "sizeX": 195.5,
+   "sizeY": 61.8,
+   "texts": [
+    "Затраты времени на поиск сведений о ВС и остатках ЗИП"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 77.2,
+   "posY": 513.4,
+   "sizeX": 195.5,
+   "sizeY": 47.7,
+   "texts": [
+    "Затраты на инвентаризацию"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 301.5,
+   "posY": 459.7,
+   "sizeX": 184.0,
+   "sizeY": 63.0,
+   "texts": [
+    "Единый актуальный учёт ВС и запасных частей"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 77.2,
+   "posY": 575.3,
+   "sizeX": 195.5,
+   "sizeY": 61.8,
+   "texts": [
+    "Наличие документов о выполнении регламентных работ"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 77.2,
+   "posY": 674.4,
+   "sizeX": 195.5,
+   "sizeY": 47.7,
+   "texts": [
+    "Затраты на ведение графика работ"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 301.5,
+   "posY": 620.7,
+   "sizeX": 184.0,
+   "sizeY": 63.0,
+   "texts": [
+    "Планирование регламентных работ по данным о парке ВС"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 77.2,
+   "posY": 743.4,
+   "sizeX": 195.5,
+   "sizeY": 47.7,
+   "texts": [
+    "Отчёты по заявкам, загрузке, показателям"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 77.2,
+   "posY": 835.4,
+   "sizeX": 195.5,
+   "sizeY": 47.7,
+   "texts": [
+    "Составление КПЭ вручную"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 301.5,
+   "posY": 774.4,
+   "sizeX": 184.0,
+   "sizeY": 77.6,
+   "texts": [
+    "Автоматическое формирование отчётности и показателей"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 77.2,
+   "posY": 904.4,
+   "sizeX": 195.5,
+   "sizeY": 47.7,
+   "texts": [
+    "Разграничение доступа по ролям"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 77.2,
+   "posY": 996.4,
+   "sizeX": 195.5,
+   "sizeY": 47.7,
+   "texts": [
+    "Резервное копирование и журнал действий"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 301.5,
+   "posY": 949.9,
+   "sizeX": 184.0,
+   "sizeY": 48.5,
+   "texts": [
+    "Защита учётных и персональных данных"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 525.8,
+   "posY": 524.7,
+   "sizeX": 230.0,
+   "sizeY": 94.2,
+   "texts": [
+    "Обеспечить оперативное и качественное сопровождение вычислительных систем отдела единой информационной системой"
+   ],
+   "bold": true
+  },
+  {
+   "type": "Box",
+   "posX": 793.1,
+   "posY": 242.7,
+   "sizeX": 184.0,
+   "sizeY": 48.5,
+   "texts": [
+    "Сокращение времени выполнения заявок"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 793.1,
+   "posY": 435.2,
+   "sizeX": 184.0,
+   "sizeY": 77.6,
+   "texts": [
+    "Рост производительности инженеров и диспетчера"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 793.1,
+   "posY": 649.5,
+   "sizeX": 184.0,
+   "sizeY": 63.0,
+   "texts": [
+    "Прозрачность и управляемость сопровождения"
+   ]
+  },
+  {
+   "type": "Box",
+   "posX": 793.1,
+   "posY": 871.0,
+   "sizeX": 184.0,
+   "sizeY": 34.0,
+   "texts": [
+    "Обоснование закупок"
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 0,
+   "toIndex": 2,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 1,
+   "toIndex": 2,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 2,
+   "toIndex": 18,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.91
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 3,
+   "toIndex": 5,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 4,
+   "toIndex": 5,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 5,
+   "toIndex": 18,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.75
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 6,
+   "toIndex": 8,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 7,
+   "toIndex": 8,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 8,
+   "toIndex": 18,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.59
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 9,
+   "toIndex": 11,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 10,
+   "toIndex": 11,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 11,
+   "toIndex": 18,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.42
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 12,
+   "toIndex": 14,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 13,
+   "toIndex": 14,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 14,
+   "toIndex": 18,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.26
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 15,
+   "toIndex": 17,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 16,
+   "toIndex": 17,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 17,
+   "toIndex": 18,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.1
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 18,
+   "toIndex": 19,
+   "fromAnchor": [
+    1,
+    0.85
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 18,
+   "toIndex": 20,
+   "fromAnchor": [
+    1,
+    0.5
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 18,
+   "toIndex": 21,
+   "fromAnchor": [
+    1,
+    0.15
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Arrow",
+   "posX": 0,
+   "posY": 0,
+   "sizeX": 0,
+   "sizeY": 0,
+   "texts": [
+    "",
+    "",
+    ""
+   ],
+   "points": [],
+   "fromIndex": 18,
+   "toIndex": 22,
+   "fromAnchor": [
+    1,
+    -0.2
+   ],
+   "toAnchor": [
+    0,
+    0.5
+   ],
+   "labelOffsets": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  {
+   "type": "Text",
+   "posX": 139.0,
+   "posY": 72.0,
+   "sizeX": 72.0,
+   "sizeY": 22.0,
+   "texts": [
+    "Показатели"
+   ],
+   "bold": true
+  },
+  {
+   "type": "Text",
+   "posX": 365.9,
+   "posY": 72.0,
+   "sizeX": 55.3,
+   "sizeY": 22.0,
+   "texts": [
+    "Подцели"
+   ],
+   "bold": true
+  },
+  {
+   "type": "Text",
+   "posX": 599.5,
+   "posY": 72.0,
+   "sizeX": 82.6,
+   "sizeY": 22.0,
+   "texts": [
+    "Главная цель"
+   ],
+   "bold": true
+  },
+  {
+   "type": "Text",
+   "posX": 815.5,
+   "posY": 72.0,
+   "sizeX": 139.3,
+   "sizeY": 22.0,
+   "texts": [
+    "Ожидаемые результаты"
+   ],
+   "bold": true
+  },
+  {
+   "type": "Текст (слева)",
+   "posX": 75.2,
+   "posY": 1049.5,
+   "sizeX": 496.8,
+   "sizeY": 22.0,
+   "texts": [
+    "Достижение показателей нижнего уровня обеспечивает достижение подцелей и главной цели"
+   ],
+   "italic": true
+  }
+ ]
+}
