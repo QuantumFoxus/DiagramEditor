@@ -105,6 +105,9 @@ public class MainController implements CanvasListener {
     private static final double CANVAS_SIZE = 9000;
     private static final double CANVAS_PAD = 2000;      // запас вокруг холста: диаграмму у края можно поставить в центр окна
     private Scale zoomScale;
+    private double diagramCenterX, diagramCenterY;  // центр показанной схемы: к нему окно возвращается при смене размера
+    private boolean autoCenter;                     // схема ещё показана целиком: прокрутку и масштаб не меняли вручную
+    private boolean settingScroll;                  // значения прокрутки выставляются программно
 
     private DiagramController controller;
     private CanvasView view;
@@ -170,6 +173,7 @@ public class MainController implements CanvasListener {
         rememberFont();
         view.unselect();
         updateCanvas();
+        autoCenter = false;
         canvasScroll.setHvalue(0.5);
         canvasScroll.setVvalue(0.5);
     }
@@ -404,6 +408,7 @@ public class MainController implements CanvasListener {
             }
         }
         if (minX == Double.MAX_VALUE) {
+            autoCenter = false;
             return;
         }
         double viewportW = canvasScroll.getViewportBounds().getWidth();
@@ -416,9 +421,22 @@ public class MainController implements CanvasListener {
         double fit = Math.min(1.0, Math.min((viewportW - 2 * margin) / Math.max(1, maxX - minX),
                 (viewportH - 2 * margin) / Math.max(1, maxY - minY)));
         zoom = Math.max(0.1, Math.min(10, fit));
+        diagramCenterX = (minX + maxX) / 2;
+        diagramCenterY = (minY + maxY) / 2;
+        autoCenter = true;
         applyZoom();
         canvasScroll.layout();          // новый размер холста применяется до пересчёта прокрутки
-        centerOn((minX + maxX) / 2, (minY + maxY) / 2);
+        centerOn(diagramCenterX, diagramCenterY);
+        canvasScroll.layout();
+        Platform.runLater(this::recenterDiagram);   // повтор после кадра: окно могло ещё не перестроиться
+    }
+
+    /** Возвращает показанную схему в центр окна после изменения его размера (если её не прокручивали вручную). */
+    private void recenterDiagram() {
+        if (!autoCenter) {
+            return;
+        }
+        centerOn(diagramCenterX, diagramCenterY);
         canvasScroll.layout();
     }
 
@@ -436,11 +454,16 @@ public class MainController implements CanvasListener {
         double vMax = Math.max(0, contentH - viewportH);
         double scrollLeft = CANVAS_PAD + x * zoom - viewportW / 2;
         double scrollTop = CANVAS_PAD + y * zoom - viewportH / 2;
-        if (hMax > 0) {
-            canvasScroll.setHvalue(Math.max(0, Math.min(1, scrollLeft / hMax)));
-        }
-        if (vMax > 0) {
-            canvasScroll.setVvalue(Math.max(0, Math.min(1, scrollTop / vMax)));
+        settingScroll = true;
+        try {
+            if (hMax > 0) {
+                canvasScroll.setHvalue(Math.max(0, Math.min(1, scrollLeft / hMax)));
+            }
+            if (vMax > 0) {
+                canvasScroll.setVvalue(Math.max(0, Math.min(1, scrollTop / vMax)));
+            }
+        } finally {
+            settingScroll = false;
         }
     }
 
@@ -508,6 +531,23 @@ public class MainController implements CanvasListener {
         applyZoom();
         canvasScroll.setHvalue(0.5);
         canvasScroll.setVvalue(0.5);
+        // ручная прокрутка выключает автоматическое удержание схемы в центре
+        canvasScroll.hvalueProperty().addListener((o, a, b) -> {
+            if (!settingScroll) {
+                autoCenter = false;
+            }
+        });
+        canvasScroll.vvalueProperty().addListener((o, a, b) -> {
+            if (!settingScroll) {
+                autoCenter = false;
+            }
+        });
+        // после изменения размера окна (разворота на весь экран и т. п.) схема снова ставится в центр
+        canvasScroll.viewportBoundsProperty().addListener((o, a, b) -> {
+            if (autoCenter && b.getWidth() > 0 && b.getHeight() > 0) {
+                Platform.runLater(this::recenterDiagram);
+            }
+        });
         canvasPane.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
             if (e.getButton() == MouseButton.PRIMARY) {
                 canvasScroll.setPannable(false);
@@ -570,6 +610,7 @@ public class MainController implements CanvasListener {
                 event.consume();
                 return;
             }
+            autoCenter = false;             // масштаб выбран вручную: при смене размера окна вид не перестраивается
             Point2D pivot = canvasPane.sceneToLocal(event.getSceneX(), event.getSceneY());
             // прежняя прокрутка в пикселях содержимого — до того, как область прокрутки поменяет размер
             double viewportW = canvasScroll.getViewportBounds().getWidth();
