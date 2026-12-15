@@ -116,6 +116,11 @@ final class RecordModelImport {
                     ImportNode node = result.text(ha.equals("left") ? "Текст (слева)" : ha.equals("right") ? "Текст (справа)" : "Text",
                             lines, at[0], at[1], ha, str(kw, "va", "center"));
                     node.bold = bold;
+                    String id = str(n, "id");
+                    if (!id.isEmpty()) {                 // связи могут выходить из надписи (управление, механизмы)
+                        node.id = id;
+                        result.byId.put(id, node);
+                    }
                 }
                 default -> {
                     notation[0] |= kind.equals("idef0");

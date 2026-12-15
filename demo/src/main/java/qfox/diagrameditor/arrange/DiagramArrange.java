@@ -54,7 +54,7 @@ public final class DiagramArrange {
     private static final double CLEARANCE = 10;      // зазор от линии до чужих блоков
     private static final double LABEL_CLEARANCE = 4; // зазор от линии до надписей на холсте
     private static final double LABEL_GAP = 3;       // просвет между подписями связей
-    private static final double MAX_SHIFT = 48;      // насколько может сдвинуться подпись при разводке
+    private static final double MAX_SHIFT = 120;     // насколько может сдвинуться подпись при разводке
     private static final int ROUNDS = 6;
     private static final int SEPARATE_ITERATIONS = 150;
 
@@ -649,18 +649,24 @@ public final class DiagramArrange {
             double dx = 0, dy = 0;
             if (!labelFree(box, blocks, placed, heads)) {
                 double w = box[2], h = box[3];
-                List<double[]> candidates = Arrays.asList(
-                        new double[]{0, -(h + 6)}, new double[]{0, h + 6},
-                        new double[]{-(w / 2 + 8), 0}, new double[]{w / 2 + 8, 0},
-                        new double[]{0, -2 * (h + 6)}, new double[]{0, 2 * (h + 6)},
-                        new double[]{-(w / 2 + 8), -(h + 6)}, new double[]{w / 2 + 8, -(h + 6)},
-                        new double[]{-(w / 2 + 8), h + 6}, new double[]{w / 2 + 8, h + 6},
-                        new double[]{-(w + 10), 0}, new double[]{w + 10, 0},
-                        new double[]{-(w / 2 + 8), -2 * (h + 6)}, new double[]{w / 2 + 8, -2 * (h + 6)},
-                        new double[]{0, -3 * (h + 6)}, new double[]{0, 3 * (h + 6)});
-                List<double[]> sorted = new ArrayList<>(candidates);
-                sorted.sort(Comparator.comparingDouble(v -> Math.abs(v[0]) + Math.abs(v[1])));
-                for (double[] candidate : sorted) {
+                // перебор сдвигов от ближайших к дальним: вверх/вниз, в стороны и по диагонали
+                List<double[]> candidates = new ArrayList<>();
+                for (int k = 1; k <= 5; k++) {
+                    double dyK = k * (h + 6);
+                    candidates.add(new double[]{0, -dyK});
+                    candidates.add(new double[]{0, dyK});
+                    for (int s = 1; s <= 2; s++) {
+                        double dxK = s * (w / 2 + 8);
+                        candidates.add(new double[]{-dxK, 0});
+                        candidates.add(new double[]{dxK, 0});
+                        candidates.add(new double[]{-dxK, -dyK});
+                        candidates.add(new double[]{dxK, -dyK});
+                        candidates.add(new double[]{-dxK, dyK});
+                        candidates.add(new double[]{dxK, dyK});
+                    }
+                }
+                candidates.sort(Comparator.comparingDouble(v -> Math.abs(v[0]) + Math.abs(v[1])));
+                for (double[] candidate : candidates) {
                     if (Math.abs(candidate[0]) > MAX_SHIFT || Math.abs(candidate[1]) > MAX_SHIFT) {
                         continue;
                     }

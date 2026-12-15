@@ -403,6 +403,7 @@ public class MainController implements CanvasListener {
                 (viewportH - 2 * margin) / Math.max(1, maxY - minY)));
         zoom = Math.max(0.1, Math.min(10, fit));
         applyZoom();
+        canvasScroll.layout();          // новый размер холста применяется до пересчёта прокрутки
         centerOn((minX + maxX) / 2, (minY + maxY) / 2);
         canvasScroll.layout();
     }
