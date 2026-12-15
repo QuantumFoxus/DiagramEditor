@@ -1,0 +1,217 @@
+/* Оформление редактора: светлая и тёмная темы (классы theme-light / theme-dark на корне). */
+
+.root {
+    -fx-font-family: "Segoe UI", "Arial", sans-serif;
+    -fx-font-size: 13px;
+}
+
+/* ------------------------------------------------------------------ светлая тема */
+.theme-light {
+    -fx-base: #f3f6fa;
+    -fx-background: #e9edf3;
+    -fx-control-inner-background: #ffffff;
+    -fx-accent: #2f7fd1;
+    -fx-focus-color: #2f7fd1;
+    -fx-faint-focus-color: #2f7fd126;
+    -fx-text-base-color: #1c2733;
+    -fx-text-background-color: #1c2733;
+    -fx-text-inner-color: #1c2733;
+    -fx-chrome: linear-gradient(to bottom, #f8fafc, #e7edf5);
+    -fx-chrome-text: #1f3349;
+    -fx-chrome-muted: #5b6b7e;
+    -fx-chrome-border: #c9d5e3;
+    -fx-palette-hover: #dbe8f7;
+    -fx-palette-active: #ffd778;
+    -fx-palette-active-text: #2a1c00;
+    -fx-hint-bg: #ffffffd9;
+    -fx-canvas-host: #dce1e7;
+    -fx-sheet-bg: #ffffff;
+    -fx-sheet-border: #94a1b1;
+}
+
+/* ------------------------------------------------------------------ тёмная тема */
+.theme-dark {
+    -fx-base: #2a323d;
+    -fx-background: #1b2129;
+    -fx-control-inner-background: #222a34;
+    -fx-accent: #4b8fe0;
+    -fx-focus-color: #4b8fe0;
+    -fx-faint-focus-color: #4b8fe026;
+    -fx-text-base-color: #e7edf5;
+    -fx-text-background-color: #e7edf5;
+    -fx-text-inner-color: #e7edf5;
+    -fx-chrome: linear-gradient(to bottom, #252d38, #1a2028);
+    -fx-chrome-text: #dce5f0;
+    -fx-chrome-muted: #93a3b8;
+    -fx-chrome-border: #354050;
+    -fx-palette-hover: #344356;
+    -fx-palette-active: #d99b26;
+    -fx-palette-active-text: #1d1500;
+    -fx-hint-bg: #222a34e0;
+    -fx-canvas-host: #11151b;
+    -fx-sheet-bg: #ffffff;
+    -fx-sheet-border: #3b4858;
+}
+
+/* ------------------------------------------------------------------ панели */
+.left-panel {
+    -fx-background-color: -fx-chrome;
+    -fx-border-color: transparent -fx-chrome-border transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.bottom-bar {
+    -fx-background-color: -fx-chrome;
+    -fx-border-color: -fx-chrome-border transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+.section-title {
+    -fx-text-fill: -fx-chrome-text;
+    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+}
+
+.field-label {
+    -fx-text-fill: -fx-chrome-text;
+    -fx-font-weight: bold;
+}
+
+.canvas-host {
+    -fx-background-color: -fx-canvas-host;
+}
+
+.canvas-sheet {
+    -fx-background-color: -fx-sheet-bg;
+    -fx-border-color: -fx-sheet-border;
+}
+
+/* надписи на листе холста всегда тёмные: лист остаётся светлым в обеих темах */
+.canvas-sheet .label {
+    -fx-text-fill: #101010;
+}
+
+/* ------------------------------------------------------------------ палитра */
+.elements-accordion {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-background-insets: 0;
+}
+
+.elements-accordion .titled-pane {
+    -fx-background-color: transparent;
+}
+
+.elements-accordion .titled-pane > .title {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent -fx-chrome-border transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 6 8 6 8;
+}
+
+.elements-accordion .titled-pane > .title > .text {
+    -fx-fill: -fx-chrome-text;
+    -fx-font-weight: bold;
+}
+
+.elements-accordion .titled-pane > .title > .arrow-button .arrow {
+    -fx-background-color: -fx-chrome-muted;
+}
+
+.elements-accordion .titled-pane > .content {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 4 0 4 0;
+}
+
+.elements-accordion .scroll-pane,
+.elements-accordion .scroll-pane > .viewport {
+    -fx-background-color: transparent;
+}
+
+.palette-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-text-fill: -fx-chrome-text;
+    -fx-padding: 4 10 4 8;
+    -fx-cursor: hand;
+}
+
+.palette-button:hover {
+    -fx-background-color: -fx-palette-hover;
+}
+
+.palette-button:pressed {
+    -fx-background-color: derive(-fx-palette-hover, -10%);
+}
+
+.palette-button.active-tool {
+    -fx-background-color: -fx-palette-active;
+    -fx-text-fill: -fx-palette-active-text;
+    -fx-font-weight: bold;
+}
+
+.palette-button.active-tool:hover {
+    -fx-background-color: derive(-fx-palette-active, -6%);
+}
+
+/* ------------------------------------------------------------------ параметры элемента */
+.properties-pane {
+    -fx-background-color: -fx-control-inner-background;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-border-color: -fx-chrome-border;
+    -fx-border-width: 1;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.properties-pane > .viewport {
+    -fx-background-color: transparent;
+}
+
+/* ------------------------------------------------------------------ кнопки действий */
+.action-button {
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+    -fx-padding: 5 12 5 12;
+    -fx-cursor: hand;
+}
+
+.primary-button {
+    -fx-background-color: linear-gradient(to bottom, #3f8fe4, #2c70c2);
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+    -fx-padding: 5 14 5 14;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.primary-button:hover {
+    -fx-background-color: linear-gradient(to bottom, #549eea, #347dcf);
+}
+
+.primary-button:pressed {
+    -fx-background-color: linear-gradient(to bottom, #2c70c2, #2666b2);
+}
+
+/* ------------------------------------------------------------------ подсказка */
+.hint-label {
+    -fx-text-fill: -fx-chrome-text;
+    -fx-background-color: -fx-hint-bg;
+    -fx-background-radius: 9;
+    -fx-border-color: -fx-chrome-border;
+    -fx-border-radius: 9;
+    -fx-border-width: 1;
+    -fx-padding: 5 10 5 10;
+    -fx-font-size: 12.5px;
+}
+
+.tooltip {
+    -fx-background-color: #1f2730f0;
+    -fx-text-fill: #f2f6fb;
+    -fx-background-radius: 6;
+    -fx-font-size: 12px;
+    -fx-padding: 6 9 6 9;
+}

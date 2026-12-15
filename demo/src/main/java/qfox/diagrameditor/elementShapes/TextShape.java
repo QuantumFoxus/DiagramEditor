@@ -135,6 +135,7 @@ public class TextShape extends RectangleShape {
     public Node render(Point2D globalPos) {
         Label label = new Label(text);
         label.setFont(getFont());
+        label.setTextFill(Color.BLACK);     // надписи на листе холста всегда чёрные, независимо от темы интерфейса
 
         double w = Math.abs(size.getX());
         double h = Math.abs(size.getY());

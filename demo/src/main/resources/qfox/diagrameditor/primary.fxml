@@ -14,23 +14,23 @@
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.text.Font?>
 
-<BorderPane fx:id="MainPane" prefHeight="1080.0" prefWidth="1920.0" style="-fx-background-color: Orange;" xmlns="http://javafx.com/javafx/23.0.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="qfox.diagrameditor.app.MainController">
+<BorderPane fx:id="MainPane" prefHeight="1080.0" prefWidth="1920.0" styleClass="theme-light" stylesheets="@app.css" xmlns="http://javafx.com/javafx/23.0.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="qfox.diagrameditor.app.MainController">
 
     <!-- left panel -->
     <left>
-        <VBox alignment="BOTTOM_CENTER" prefHeight="1019.0" prefWidth="320.0" spacing="10.0" style="-fx-background-color: #00519dff;">
+        <VBox alignment="BOTTOM_CENTER" prefHeight="1019.0" prefWidth="320.0" spacing="10.0" styleClass="left-panel">
 
             <padding>
-                <Insets bottom="10" left="10" right="10" top="10" />
+                <Insets bottom="12" left="12" right="12" top="12" />
             </padding>
 
             <!-- add elements: разделы по нотациям заполняются в initPalette -->
-            <Accordion fx:id="elementsAccordion" minHeight="380.0" />
+            <Accordion fx:id="elementsAccordion" minHeight="380.0" styleClass="elements-accordion" VBox.vgrow="ALWAYS" />
 
             <!-- element parameters -->
-            <Label style="-fx-text-fill: white; -fx-font-weight: bold;" text="Параметры элемента" />
+            <Label styleClass="section-title" text="Параметры элемента" />
 
-            <ScrollPane fx:id="propertiesPane" fitToWidth="true" minHeight="260.0" prefHeight="300.0" prefWidth="300.0" />
+            <ScrollPane fx:id="propertiesPane" fitToWidth="true" minHeight="260.0" prefHeight="300.0" prefWidth="300.0" styleClass="properties-pane" />
 
         </VBox>
     </left>
@@ -39,9 +39,9 @@
     <center>
         <ScrollPane fx:id="canvasScroll" fitToHeight="false" fitToWidth="false" pannable="true">
             <content>
-                <Pane fx:id="canvasHost" prefHeight="13000.0" prefWidth="13000.0" style="-fx-background-color: #dddddd;">
+                <Pane fx:id="canvasHost" prefHeight="13000.0" prefWidth="13000.0" styleClass="canvas-host">
                     <children>
-                        <Pane fx:id="canvasPane" layoutX="2000.0" layoutY="2000.0" prefHeight="9000.0" prefWidth="9000.0" style="-fx-background-color: white; -fx-border-color: black;" />
+                        <Pane fx:id="canvasPane" layoutX="2000.0" layoutY="2000.0" prefHeight="9000.0" prefWidth="9000.0" styleClass="canvas-sheet" />
                     </children>
                 </Pane>
             </content>
@@ -50,7 +50,7 @@
 
     <!-- bottom panel -->
     <bottom>
-        <VBox spacing="8" style="-fx-background-color: #00519dff;">
+        <VBox spacing="8" styleClass="bottom-bar">
             <padding>
                 <Insets bottom="8" left="10" right="10" top="8" />
             </padding>
@@ -58,7 +58,7 @@
             <HBox alignment="CENTER_LEFT" spacing="10">
                 <HBox alignment="CENTER" spacing="5">
                     <children>
-                        <Label style="-fx-text-fill: white; -fx-font-weight: bold;" text="Шаг сетки:">
+                        <Label styleClass="field-label" text="Шаг сетки:">
                             <font>
                                 <Font size="14.0" />
                             </font>
@@ -68,7 +68,7 @@
                 </HBox>
                 <HBox alignment="CENTER" spacing="5">
                     <children>
-                        <Label style="-fx-text-fill: white; -fx-font-weight: bold;" text="Шрифт:">
+                        <Label styleClass="field-label" text="Шрифт:">
                             <font>
                                 <Font size="14.0" />
                             </font>
@@ -78,19 +78,20 @@
                     </children>
                 </HBox>
                 <Region HBox.hgrow="ALWAYS" />
-                <Button onAction="#onDeleteClicked" text="Удалить" />
-                <Button onAction="#onUndoClicked" text="Отменить" />
-                <Button onAction="#onRedoClicked" text="Вернуть" />
+                <Button onAction="#onDeleteClicked" styleClass="action-button" text="Удалить" />
+                <Button onAction="#onUndoClicked" styleClass="action-button" text="Отменить" />
+                <Button onAction="#onRedoClicked" styleClass="action-button" text="Вернуть" />
             </HBox>
 
             <HBox alignment="CENTER_LEFT" spacing="10">
-                <Button onAction="#onSaveClicked" text="Сохранить" />
-                <Button onAction="#onLoadClicked" text="Загрузить" />
-                <Button onAction="#onImportClicked" text="Импорт…" />
-                <Button onAction="#onArrangeClicked" text="Упорядочить" />
-                <Button onAction="#onCreateClicked" text="Создать" />
-                <Button onAction="#onExportClicked" text="Экспорт в .png" />
-                <Label fx:id="hintLabel" style="-fx-text-fill: white;" text="Выберите элемент слева и щёлкните на холсте. Связь проведите мышью от узла к узлу." wrapText="true" HBox.hgrow="ALWAYS" />
+                <Button onAction="#onSaveClicked" styleClass="action-button" text="Сохранить" />
+                <Button onAction="#onLoadClicked" styleClass="action-button" text="Загрузить" />
+                <Button onAction="#onImportClicked" styleClass="action-button" text="Импорт…" />
+                <Button onAction="#onArrangeClicked" styleClass="primary-button" text="Упорядочить" />
+                <Button onAction="#onCreateClicked" styleClass="action-button" text="Создать" />
+                <Button onAction="#onExportClicked" styleClass="action-button" text="Экспорт в .png" />
+                <Button fx:id="themeButton" onAction="#onThemeClicked" styleClass="action-button" text="Тёмная тема" />
+                <Label fx:id="hintLabel" styleClass="hint-label" text="Выберите элемент слева и щёлкните на холсте. Связь проведите мышью от узла к узлу." wrapText="true" HBox.hgrow="ALWAYS" />
             </HBox>
         </VBox>
     </bottom>

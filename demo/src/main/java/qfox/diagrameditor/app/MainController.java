@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.prefs.Preferences;
 
 import javax.imageio.ImageIO;
 
@@ -22,6 +23,9 @@ import qfox.diagrameditor.elements.DiagramElement;
 import qfox.diagrameditor.elements.DiagramNode;
 import qfox.diagrameditor.imp.DiagramImport;
 import qfox.diagrameditor.memento.Memento;
+import javafx.animation.FadeTransition;
+import javafx.animation.ParallelTransition;
+import javafx.animation.TranslateTransition;
 import javafx.application.Platform;
 import javafx.embed.swing.SwingFXUtils;
 import javafx.event.ActionEvent;
@@ -64,12 +68,16 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.transform.Scale;
 import javafx.stage.FileChooser;
+import javafx.util.Duration;
 
 public class MainController implements CanvasListener {
 
     private static final String[] FONTS = {"System", "Times New Roman", "Arial", "Segoe UI", "Verdana", "Courier New"};
-    private static final String ACTIVE_TOOL_STYLE = "-fx-base: #ffcf70;";
     private static final String DEFAULT_HINT = "Выберите элемент слева и щёлкните на холсте. Связь проведите мышью от узла к узлу.";
+    private static final String ACTIVE_TOOL_CLASS = "active-tool";
+    private static final String THEME_LIGHT = "theme-light";
+    private static final String THEME_DARK = "theme-dark";
+    private static final Preferences PREFS = Preferences.userNodeForPackage(MainController.class);
 
     @FXML
     private BorderPane MainPane;
@@ -100,6 +108,11 @@ public class MainController implements CanvasListener {
 
     @FXML
     private Label hintLabel;
+
+    @FXML
+    private Button themeButton;
+
+    private boolean darkTheme;
 
     private double zoom = 1.0;
     private final double zoomFactor = 1.1;
@@ -234,7 +247,7 @@ public class MainController implements CanvasListener {
             Memento memento = importFile(file);
             List<Memento.ElementData> elements = memento.getElementsData();
             long nodes = elements.stream().filter(el -> ShapesFactory.isNodeType(el.type)).count();
-            hintLabel.setText("Схема импортирована: узлов — " + nodes + ", связей — " + (elements.size() - nodes)
+            showHint("Схема импортирована: узлов — " + nodes + ", связей — " + (elements.size() - nodes)
                     + ". Теперь её можно править и сохранить как .dia.");
         } catch (Exception e) {
             Alert alert = new Alert(Alert.AlertType.ERROR);
@@ -260,12 +273,12 @@ public class MainController implements CanvasListener {
     @FXML
     private void onArrangeClicked(ActionEvent event) {
         if (controller.getModel().getElements().isEmpty()) {
-            hintLabel.setText("Холст пуст: упорядочивать нечего.");
+            showHint("Холст пуст: упорядочивать нечего.");
             return;
         }
         try {
             List<Issue> issues = arrangeCurrent();
-            hintLabel.setText("Схема упорядочена. " + DiagramCheck.summary(issues));
+            showHint("Схема упорядочена. " + DiagramCheck.summary(issues));
         } catch (Throwable error) {
             // сбой упорядочивания не должен закрывать редактор: показываем причину в строке подсказки
             error.printStackTrace();
@@ -276,7 +289,7 @@ public class MainController implements CanvasListener {
                 // схема уже возвращена к исходному виду
             }
             String message = error.getMessage();
-            hintLabel.setText("Не удалось упорядочить схему: " + error.getClass().getSimpleName()
+            showHint("Не удалось упорядочить схему: " + error.getClass().getSimpleName()
                     + (message == null || message.isBlank() ? "" : " — " + message));
         }
     }
@@ -493,6 +506,9 @@ public class MainController implements CanvasListener {
         view.setListener(this);
         view.setLinkTool(() -> addMode ? selectedType : null);
 
+        darkTheme = readDarkTheme();
+        applyTheme();
+        themeButton.setTooltip(new Tooltip("Переключить светлую или тёмную тему оформления"));
         initPalette();
         initFontControls();
         TextMetrics.attach(MainPane);     // эталонная надпись для замера текста при импорте схем
@@ -682,6 +698,7 @@ public class MainController implements CanvasListener {
         button.setMaxWidth(Double.MAX_VALUE);
         button.setMnemonicParsing(false);
         button.setAlignment(Pos.CENTER_LEFT);
+        button.getStyleClass().add("palette-button");
         Tooltip tooltip = new Tooltip(NotationShapes.descriptionOf(type));
         tooltip.setPrefWidth(300);
         tooltip.setWrapText(true);
@@ -696,23 +713,76 @@ public class MainController implements CanvasListener {
     /** Включает инструмент добавления (или выключает все) и подсвечивает его кнопку. */
     private void setTool(String type, Button button) {
         if (activeButton != null) {
-            activeButton.setStyle(null);
+            activeButton.getStyleClass().remove(ACTIVE_TOOL_CLASS);
         }
         selectedType = type;
         activeButton = button;
         addMode = !"none".equals(type);
         if (activeButton != null) {
-            activeButton.setStyle(ACTIVE_TOOL_STYLE);
+            activeButton.getStyleClass().add(ACTIVE_TOOL_CLASS);
         }
         canvasPane.setCursor(addMode ? Cursor.CROSSHAIR : Cursor.DEFAULT);
 
         if (!addMode) {
             view.cancelLink();
-            hintLabel.setText(DEFAULT_HINT);
+            showHint(DEFAULT_HINT);
         } else if (ShapesFactory.isConnectorType(type)) {
-            hintLabel.setText("Проведите связь «" + type + "» мышью от начала к концу. Esc — отмена.");
+            showHint("Проведите связь «" + type + "» мышью от начала к концу. Esc — отмена.");
         } else {
-            hintLabel.setText("Щёлкните на холсте, чтобы добавить «" + type + "». Esc — отмена.");
+            showHint("Щёлкните на холсте, чтобы добавить «" + type + "». Esc — отмена.");
+        }
+    }
+
+    /** Показывает сообщение в строке подсказки с коротким плавным появлением. */
+    private void showHint(String text) {
+        if (text == null) {
+            text = "";
+        }
+        boolean changed = !text.equals(hintLabel.getText());
+        hintLabel.setText(text);
+        if (changed && hintLabel.getScene() != null) {
+            hintLabel.setOpacity(0);
+            FadeTransition fade = new FadeTransition(Duration.millis(180), hintLabel);
+            fade.setFromValue(0);
+            fade.setToValue(1);
+            TranslateTransition slide = new TranslateTransition(Duration.millis(180), hintLabel);
+            slide.setFromX(10);
+            slide.setToX(0);
+            new ParallelTransition(fade, slide).play();
+        }
+    }
+
+    /** Переключает светлую и тёмную темы оформления. */
+    @FXML
+    private void onThemeClicked(ActionEvent event) {
+        darkTheme = !darkTheme;
+        applyTheme();
+        saveDarkTheme();
+    }
+
+    private void applyTheme() {
+        if (MainPane != null) {
+            MainPane.getStyleClass().removeAll(THEME_LIGHT, THEME_DARK);
+            MainPane.getStyleClass().add(darkTheme ? THEME_DARK : THEME_LIGHT);
+        }
+        if (themeButton != null) {
+            themeButton.setText(darkTheme ? "Светлая тема" : "Тёмная тема");
+        }
+    }
+
+    private static boolean readDarkTheme() {
+        try {
+            return PREFS.getBoolean("darkTheme", false);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private void saveDarkTheme() {
+        try {
+            PREFS.putBoolean("darkTheme", darkTheme);
+        } catch (RuntimeException e) {
+            // настройка темы не сохраняется — тема всё равно уже применена
         }
     }
 
@@ -872,7 +942,12 @@ public class MainController implements CanvasListener {
         });
 
         content.getChildren().add(applyBtn);
+        content.setOpacity(0);
         propertiesPane.setContent(content);
+        FadeTransition fade = new FadeTransition(Duration.millis(140), content);
+        fade.setFromValue(0);
+        fade.setToValue(1);
+        fade.play();
     }
 
     private static TextField numberField(double value) {

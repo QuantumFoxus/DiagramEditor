@@ -21,7 +21,7 @@ public class PathShape extends RectangleShape {
 
     public enum Kind {
         RECT, ROUNDED, STADIUM, PARALLELOGRAM, DOCUMENT, HEXAGON, CYLINDER, PACKAGE, FOLDED, PENTAGON, CHEVRON,
-        CUBE, LOLLIPOP, SOCKET, DOT, BULLSEYE, CIRCLE_X, SELF_MESSAGE
+        CUBE, LOLLIPOP, SOCKET, DOT, BULLSEYE, CIRCLE_X, SELF_MESSAGE, MANUAL_INPUT, DISPLAY
     }
 
     private final Kind kind;
@@ -111,9 +111,26 @@ public class PathShape extends RectangleShape {
                 node = g;
             }
             case SELF_MESSAGE -> node = selfMessage(x, y, w, h);
+            case MANUAL_INPUT -> node = polygon(x, y + h * 0.26, x + w, y, x + w, y + h, x, y + h);
+            case DISPLAY -> node = display(x, y, w, h);
             default -> node = rect(x, y, w, h, 0);
         }
         return node;
+    }
+
+    /** Дисплей: левая сторона выгнута полукругом, остальные стороны прямые. */
+    private Path display(double x, double y, double w, double h) {
+        double a = Math.min(h * 0.5, w * 0.3);
+        Path p = new Path();
+        p.getElements().addAll(
+                new MoveTo(x + a, y),
+                new LineTo(x + w, y),
+                new LineTo(x + w, y + h),
+                new LineTo(x + a, y + h),
+                new QuadCurveTo(x - a * 0.5, y + h, x - a * 0.5, y + h / 2),
+                new QuadCurveTo(x - a * 0.5, y, x + a, y),
+                new ClosePath());
+        return (Path) style(p);
     }
 
     /** Самовызов на диаграмме последовательности: петля со стрелкой, возвращающейся к линии жизни. */
