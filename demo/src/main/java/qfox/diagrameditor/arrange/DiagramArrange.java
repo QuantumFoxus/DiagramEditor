@@ -680,7 +680,9 @@ public final class DiagramArrange {
                 }
             }
             if (dx != 0 || dy != 0) {
-                c.setLabelOffset(index, new Point2D(dx, dy));
+                // сдвиг считается от текущего положения подписи, поэтому складывается с уже заданным
+                Point2D old = c.getLabelOffset(index);
+                c.setLabelOffset(index, new Point2D(old.getX() + dx, old.getY() + dy));
             }
             placed.add(box);
         }
