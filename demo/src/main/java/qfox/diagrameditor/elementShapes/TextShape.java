@@ -1,16 +1,34 @@
 package qfox.diagrameditor.elementShapes;
 
+import javafx.geometry.Insets;
+import javafx.geometry.HPos;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.Background;
+import javafx.scene.layout.BackgroundFill;
+import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontPosture;
+import javafx.scene.text.FontWeight;
 import javafx.scene.text.TextAlignment;
 
 public class TextShape extends RectangleShape {
 
+    private static Font defaultFont = Font.getDefault();
+
     private String text;
     private boolean LeftAlign = false;
+    private Pos alignment = null;        // явное выравнивание; если не задано — по центру либо, для LeftAlign, влево и вверх
+    private double fontDelta = 0;        // поправка к размеру шрифта по умолчанию
+    private boolean ownBold = false;     // начертание, заданное самой фигурой (например, заголовок блока)
+    private boolean ownItalic = false;
+    private boolean bold = false;        // фактическое начертание: заданное фигурой либо выбранное для узла
+    private boolean italic = false;
+    private double padding = 3;       // отступ текста от границ поля: строки не упираются в рамку
+    private double rotate = 0;           // поворот в градусах вокруг центра; 90 — вертикальная надпись
+    private boolean background = false;  // белая подложка под текстом
 
     public TextShape(EditablePoint2D pos, EditablePoint2D size, String text, boolean isLeftAlign) {
         super(pos, size);
@@ -23,34 +41,76 @@ public class TextShape extends RectangleShape {
         this.text = text;
     }
 
+    public TextShape(EditablePoint2D pos, EditablePoint2D size, String text, Pos alignment, double fontDelta, boolean bold, double padding) {
+        super(pos, size);
+        this.text = text;
+        this.alignment = alignment;
+        this.fontDelta = fontDelta;
+        this.bold = bold;
+        this.ownBold = bold;
+        this.padding = padding;
+    }
+
     public String getText() {
-        return !text.isEmpty() ? text : "none";
+        return text;
     }
 
     public void setText(String text) {
         this.text = text;
     }
 
-    @Override
-    public Node render(Point2D globalPos) {
-        Label label = new Label(text);
+    /** Шрифт по умолчанию для всех надписей (задаётся в окне программы). */
+    public static Font getDefaultFont() {
+        return defaultFont;
+    }
 
-        label.setPrefSize(Math.abs(size.getX()), Math.abs(size.getY()));
-        label.setBackground(Background.EMPTY);
-        if (LeftAlign) {
-            label.setAlignment(Pos.TOP_LEFT);
-            label.setTextAlignment(TextAlignment.LEFT);
-        } else {
-            label.setAlignment(Pos.CENTER);
-            label.setTextAlignment(TextAlignment.CENTER);
-        }
-        label.setWrapText(true);
-        // label.setBorder(new Border(new BorderStroke(Color.BLACK, BorderStrokeStyle.SOLID, CornerRadii.EMPTY, BorderWidths.DEFAULT)));
+    public static void setDefaultFont(Font font) {
+        defaultFont = font;
+    }
 
-        label.setLayoutX(pos.getX() + globalPos.getX());
-        label.setLayoutY(pos.getY() + globalPos.getY());
+    public Font getFont() {
+        double size = Math.max(6, defaultFont.getSize() + fontDelta);
+        return Font.font(defaultFont.getFamily(), bold ? FontWeight.BOLD : FontWeight.NORMAL,
+                italic ? FontPosture.ITALIC : FontPosture.REGULAR, size);
+    }
 
-        return label;
+    public void setFontDelta(double fontDelta) {
+        this.fontDelta = fontDelta;
+    }
+
+    public void setBold(boolean bold) {
+        this.bold = bold;
+    }
+
+    public void setItalic(boolean italic) {
+        this.italic = italic;
+    }
+
+    /** Начертание, выбранное для текстов узла; начертание самой фигуры (жирный заголовок) при этом сохраняется. */
+    public void setUserStyle(boolean bold, boolean italic) {
+        this.bold = ownBold || bold;
+        this.italic = ownItalic || italic;
+    }
+
+    public boolean isBold() {
+        return bold;
+    }
+
+    public boolean isItalic() {
+        return italic;
+    }
+
+    public void setRotate(double rotate) {
+        this.rotate = rotate;
+    }
+
+    public void setBackground(boolean background) {
+        this.background = background;
+    }
+
+    /** Отступ текста от границ поля. */
+    public double getPadding() {
+        return padding;
     }
 
     public boolean isIsLeftAlign() {
@@ -61,28 +121,52 @@ public class TextShape extends RectangleShape {
         this.LeftAlign = LeftAlign;
     }
 
-    public Node render(Point2D globalPos, double angle) {
+    @Override
+    public Node render(Point2D globalPos) {
         Label label = new Label(text);
-        Point2D size = getSize();
-        Point2D centerPos = new Point2D(size.getX() / 2, size.getY() / 2).add(globalPos);
-        // label.setPrefSize(Math.hypot(size.getX(), size.getY()), 0);
-        label.setBackground(Background.EMPTY);
-        label.setAlignment(Pos.CENTER);
-        label.setTextAlignment(TextAlignment.CENTER);
+        label.setFont(getFont());
+
+        double w = Math.abs(size.getX());
+        double h = Math.abs(size.getY());
+        boolean sideways = Math.abs(rotate) == 90;
+        label.setPrefSize(sideways ? h : w, sideways ? w : h);
+        label.setBackground(background ? new Background(new BackgroundFill(Color.WHITE, null, null)) : Background.EMPTY);
+        if (padding > 0) {
+            label.setPadding(new Insets(padding));
+        }
+        Pos align = alignment != null ? alignment : (LeftAlign ? Pos.TOP_LEFT : Pos.CENTER);
+        label.setAlignment(align);
+        label.setTextAlignment(align.getHpos() == HPos.LEFT ? TextAlignment.LEFT
+                : align.getHpos() == HPos.RIGHT ? TextAlignment.RIGHT : TextAlignment.CENTER);
         label.setWrapText(true);
 
-        label.setLayoutX(pos.getX() + centerPos.getX());
-        label.setLayoutY(pos.getY() + centerPos.getY());
-        // label.setBorder(new Border(new BorderStroke(Color.BLACK, BorderStrokeStyle.SOLID, CornerRadii.EMPTY, BorderWidths.DEFAULT)));
-
-        label.setRotate(angle);
+        double x = pos.getX() + globalPos.getX();
+        double y = pos.getY() + globalPos.getY();
+        if (sideways) {
+            // вертикальная надпись: поле текста разворачивается поперёк своего габарита
+            label.relocate(x + w / 2 - h / 2, y + h / 2 - w / 2);
+            label.setRotate(rotate);
+        } else {
+            label.relocate(x, y);
+            if (rotate != 0) {
+                label.setRotate(rotate);
+            }
+        }
 
         return label;
     }
 
     @Override
     public Shape clone() {
-        return new TextShape(pos.copy(), size.copy(), text, LeftAlign);
+        TextShape copy = new TextShape(pos.copy(), size.copy(), text, alignment, fontDelta, bold, padding);
+        copy.LeftAlign = LeftAlign;
+        copy.ownBold = ownBold;
+        copy.ownItalic = ownItalic;
+        copy.bold = bold;
+        copy.italic = italic;
+        copy.rotate = rotate;
+        copy.background = background;
+        return copy;
     }
 
 }

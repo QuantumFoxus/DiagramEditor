@@ -1,8 +1,11 @@
 package qfox.diagrameditor.elementShapes;
 
+import java.util.Arrays;
+
 public class ShapesFactory {
 
-    public static final String[] BLOCK_TYPE = {
+    /** Общие блоки и линии; обозначения нотаций (IDEF0, DFD, IDEF3, UML, ERD) добавляет NotationShapes. */
+    private static final String[] BASIC_BLOCK_TYPE = {
         "Process",
         "Box",
         "Condition",
@@ -13,7 +16,7 @@ public class ShapesFactory {
         "UML Abstract class",
         "UML Interface",
         "UML Enumeration",};
-    public static final String[] LINE_TYPE = {
+    private static final String[] BASIC_LINE_TYPE = {
         "Line",
         "Arrow",
         "UML Direct Association",
@@ -24,8 +27,67 @@ public class ShapesFactory {
         "UML Dependency",
         "Dashed Line",};
 
+    public static final String[] BLOCK_TYPE = join(BASIC_BLOCK_TYPE, NotationShapes.BLOCKS);
+    public static final String[] LINE_TYPE = join(BASIC_LINE_TYPE, NotationShapes.LINES);
+
     public static final String[] OTHER_TYPE = {
         "Text",};
+
+    // названия типов — это идентификаторы, которые сохраняются в файл; проверка ловит опечатки в них
+    static {
+        NotationShapes.validate(type -> createShapeGroupByName(type) != null);
+    }
+
+    private static String[] join(String[] first, String[] second) {
+        String[] all = new String[first.length + second.length];
+        System.arraycopy(first, 0, all, 0, first.length);
+        System.arraycopy(second, 0, all, first.length, second.length);
+        return all;
+    }
+
+    public static boolean isNodeType(String type) {
+        return Arrays.asList(BLOCK_TYPE).contains(type) || Arrays.asList(OTHER_TYPE).contains(type);
+    }
+
+    public static boolean isConnectorType(String type) {
+        return Arrays.asList(LINE_TYPE).contains(type);
+    }
+
+    /** Фигуры связи: линия и три подписи (на линии, у начала, у конца). */
+    public static Shape[] createConnectorShapes(String type) {
+        ConnectorStyle style = connectorStyle(type);
+        if (style == null) {
+            return null;
+        }
+        Shape[] shapes = new Shape[4];
+        shapes[0] = new ConnectorShape(style.dashed(), style.dotted(), style.start(), style.end());
+        for (int i = 0; i < 3; i++) {
+            shapes[i + 1] = new LinkTextShape(i);
+        }
+        return shapes;
+    }
+
+    public static ConnectorStyle connectorStyle(String type) {
+        return NotationShapes.connectorStyle(type);
+    }
+
+    /** Ортогональная связь прокладывается только по горизонтали и вертикали, прямая — отрезком. */
+    public static boolean isOrthogonal(String type) {
+        ConnectorStyle style = connectorStyle(type);
+        return style != null && style.orthogonal();
+    }
+
+    public static NotationShapes.Outline outlineOf(String type) {
+        return NotationShapes.outlineOf(type);
+    }
+
+    /** Названия текстовых полей элемента для панели параметров. */
+    public static String[] textNames(String type) {
+        if (isConnectorType(type)) {
+            return new String[]{"Подпись", "У начала", "У конца"};
+        }
+        return NotationShapes.textNames(type);
+    }
 
     public static Shape[] createShapeGroupByName(String name) {
 
@@ -285,6 +347,6 @@ public class ShapesFactory {
             return shape;
         }
 
-        return null; // shape not found
+        return NotationShapes.create(name); // shape not found -> null
     }
 }

@@ -10,6 +10,8 @@ public class RectangleShape implements Shape {
     protected EditablePoint2D pos;
     protected EditablePoint2D size;
     protected boolean hasStroke = true;
+    protected Color fill = Color.WHITE;
+    protected double strokeWidth = 2;
 
     protected Point2D basePos;
     protected Point2D baseSize;
@@ -67,8 +69,8 @@ public class RectangleShape implements Shape {
         double newW = baseSize == null ? size.getX() * sx : (baseSize.getX() * sx);
         double newH = baseSize == null ? size.getY() * sy : (baseSize.getY() * sy);
 
-        double newX = basePos == null ? pos.getX() * sx : basePos.getX() * sx;
-        double newY = basePos == null ? pos.getY() * sy : basePos.getY() * sy;
+        double newX = basePos == null ? pos.getX() * sx : (basePos.getX() * sx);
+        double newY = basePos == null ? pos.getY() * sy : (basePos.getY() * sy);
 
         this.size = new EditablePoint2D(size.isEditableX() ? newW : size.getX(), size.isEditableY() ? newH : size.getY(), size.isEditableX(), size.isEditableY());
         this.pos = new EditablePoint2D(pos.isEditableX() ? newX : pos.getX(), pos.isEditableY() ? newY : pos.getY(), pos.isEditableX(), pos.isEditableY());
@@ -82,9 +84,9 @@ public class RectangleShape implements Shape {
                 size.getX(),
                 size.getY()
         );
-        r.setFill(Color.WHITE);
+        r.setFill(fill);
         r.setStroke(hasStroke ? Color.BLACK : null);
-        r.setStrokeWidth(2);
+        r.setStrokeWidth(strokeWidth);
         return r;
     }
 
@@ -96,9 +98,23 @@ public class RectangleShape implements Shape {
         return hasStroke;
     }
 
+    public void setFill(Color fill) {
+        this.fill = fill;
+    }
+
+    public Color getFill() {
+        return fill;
+    }
+
+    public void setStrokeWidth(double strokeWidth) {
+        this.strokeWidth = strokeWidth;
+    }
+
     @Override
     public Shape clone() {
         RectangleShape copy = new RectangleShape(pos.copy(), size.copy(), hasStroke);
+        copy.fill = fill;
+        copy.strokeWidth = strokeWidth;
         copy.basePos = new Point2D(this.basePos.getX(), this.basePos.getY());
         copy.baseSize = new Point2D(this.baseSize.getX(), this.baseSize.getY());
         return copy;

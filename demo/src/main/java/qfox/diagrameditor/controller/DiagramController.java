@@ -4,20 +4,23 @@ import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
 
-import javafx.geometry.Point2D;
 import qfox.diagrameditor.command.AddElementCommand;
 import qfox.diagrameditor.command.CommandInvoker;
+import qfox.diagrameditor.command.EditConnectorCommand;
 import qfox.diagrameditor.command.MoveElementCommand;
 import qfox.diagrameditor.command.RemoveElementCommand;
 import qfox.diagrameditor.command.ResizeElementCommand;
 import qfox.diagrameditor.command.UpdateElementCommand;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
+import qfox.diagrameditor.elements.ConnectorState;
 import qfox.diagrameditor.elements.Diagram;
 import qfox.diagrameditor.elements.DiagramConnector;
 import qfox.diagrameditor.elements.DiagramElement;
 import qfox.diagrameditor.elements.DiagramNode;
 import qfox.diagrameditor.memento.HistoryManager;
 import qfox.diagrameditor.memento.Memento;
+
+import javafx.geometry.Point2D;
 
 public class DiagramController {
 
@@ -51,15 +54,20 @@ public class DiagramController {
     }
 
     public void addElement(String type, Point2D pos) {
-        if (Arrays.asList(ShapesFactory.BLOCK_TYPE).contains(type) || Arrays.asList(ShapesFactory.OTHER_TYPE).contains(type)) { // Box
+        if (ShapesFactory.isNodeType(type)) {
             invoker.executeCommand(new AddElementCommand(model, new DiagramNode(type, pos)));
             System.out.println("added: " + type);
         }
-        if (Arrays.asList(ShapesFactory.LINE_TYPE).contains(type)) { // Line
+        if (ShapesFactory.isConnectorType(type)) {
             invoker.executeCommand(new AddElementCommand(model, new DiagramConnector(type, null, null, pos)));
             System.out.println("added: " + type);
         }
-        System.out.println(model.toString());
+    }
+
+    /** Добавляет связь, проведённую мышью: с уже привязанными концами и точками излома. */
+    public void addConnector(DiagramConnector connector) {
+        invoker.executeCommand(new AddElementCommand(model, connector));
+        System.out.println("added: " + connector.getType());
     }
 
     public void moveElement(DiagramElement element, Point2D newPos) {
@@ -68,11 +76,23 @@ public class DiagramController {
     }
 
     public void updateElement(DiagramElement element, Point2D newPos, Point2D newSize, String[] newTexts) {
-        if (newPos == null && newSize == null && newTexts == null) {
+        updateElement(element, newPos, newSize, newTexts, null, null);
+    }
+
+    /** То же с начертанием текста узла (жирное, курсивное); null — не меняется. */
+    public void updateElement(DiagramElement element, Point2D newPos, Point2D newSize, String[] newTexts,
+                              Boolean newBold, Boolean newItalic) {
+        if (newPos == null && newSize == null && newTexts == null && newBold == null && newItalic == null) {
             return;
         }
-        invoker.executeCommand(new UpdateElementCommand(element, newPos, newSize, newTexts));
+        invoker.executeCommand(new UpdateElementCommand(element, newPos, newSize, newTexts, newBold, newItalic));
         System.out.println("Element updated: new position = " + element.getPosition().toString() + " new size = " + element.getSize().toString() + " Texts:" + Arrays.deepToString(element.getTexts()));
+    }
+
+    /** Фиксирует изменение формы связи, сделанное в холсте, чтобы его можно было отменить. */
+    public void editConnector(DiagramConnector connector, ConnectorState before) {
+        invoker.executeCommand(new EditConnectorCommand(connector, before));
+        System.out.println("Connector edited: " + connector.getType());
     }
 
     public void resizeElement(DiagramElement element, Point2D newSize) {
@@ -108,6 +128,13 @@ public class DiagramController {
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    /** Открывает импортированную схему: она заменяет текущую, история отмены начинается заново. */
+    public void importDiagram(Memento memento) {
+        model.restore(memento);
+        invoker.clear();
+        System.out.println("Diagram imported");
     }
 
     public boolean isUndoEmpty() {

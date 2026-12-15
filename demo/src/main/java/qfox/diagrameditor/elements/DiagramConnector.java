@@ -1,138 +1,820 @@
 package qfox.diagrameditor.elements;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Arrays;
+import java.util.List;
 
-import qfox.diagrameditor.elementShapes.EditablePoint2D;
+import qfox.diagrameditor.elementShapes.ConnectorShape;
+import qfox.diagrameditor.elementShapes.LinkTextShape;
 import qfox.diagrameditor.elementShapes.Shape;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
-import qfox.diagrameditor.elementShapes.TextShape;
 
 import javafx.geometry.Point2D;
 
+/**
+ * Связь между элементами диаграммы. Концы привязаны к сторонам узлов (якоря) и следуют за ними,
+ * между концами можно добавить промежуточные точки. У связи три подписи: на линии, у начала и у конца.
+ *
+ * Ортогональная связь прокладывается только по горизонтали и вертикали: между соседними точками,
+ * не лежащими на одной прямой, автоматически вставляется угол. Прямая связь идёт отрезками
+ * через все свои точки.
+ */
 public class DiagramConnector implements DiagramElement {
+
+    private static final double EPS = 0.5;       // допуск: точки ближе считаются совпадающими
+    private static final double LABEL_GAP = 5;   // отступ подписи от линии
+
+    /** Типы связей из первой версии редактора: у них по умолчанию одна подпись «text». */
+    private static final List<String> BASIC_TYPES = Arrays.asList(
+            "Line", "Arrow", "UML Direct Association", "UML Aggregation", "UML Composition",
+            "UML Generalization", "UML Realization", "UML Dependency", "Dashed Line");
+
+    public static final int LABEL = 0;           // подпись на линии
+    public static final int LABEL_START = 1;     // подпись у начала
+    public static final int LABEL_END = 2;       // подпись у конца
 
     private String type;
     private DiagramElement fromElement;
     private DiagramElement toElement;
-    private Point2D position;
-    private Point2D size;
+    private Point2D fromAnchor;                  // (u, v) — положение конца на узле-источнике в долях стороны; null — конец свободен
+    private Point2D toAnchor;
+    private Point2D fromPoint;                   // координаты свободного конца
+    private Point2D toPoint;
+    private ArrayList<Point2D> points = new ArrayList<>();    // промежуточные точки излома
+    private String[] texts = {"", "", ""};
+    private Point2D[] labelOffsets = {new Point2D(0, 0), new Point2D(0, 0), new Point2D(0, 0)};
     private Shape[] shape;
-    private String[] texts;
+    private List<Point2D> route;                 // вычисленная ломаная (кэш)
 
-    public DiagramConnector(String type, String[] texts, DiagramElement fromElement, DiagramElement toElement, Point2D position, Point2D size) {
+    public DiagramConnector(String type, Point2D from, Point2D to) {
         this.type = type;
-        this.fromElement = fromElement;
-        this.toElement = toElement;
-        this.position = position;
-        this.size = size;
-        this.shape = ShapesFactory.createShapeGroupByName(type);
-        updateTexts(texts);
-        updateShapes();
-    }
-
-    public DiagramConnector(String type, DiagramElement fromElement, DiagramElement toElement, Point2D position) {
-        this.type = type;
-        this.fromElement = fromElement;
-        this.toElement = toElement;
-        this.position = position;
-        this.shape = ShapesFactory.createShapeGroupByName(type);
-        this.size = this.shape[0].getSize();
-        updateTexts(null);
-    }
-
-    public DiagramConnector(String type, DiagramElement fromElement, DiagramElement toElement) {
-        this.type = type;
-        this.fromElement = fromElement;
-        this.toElement = toElement;
-        this.position = new Point2D(0, 0);
-        this.size = new Point2D(100, 100);
-        this.shape = ShapesFactory.createShapeGroupByName(type);
-        updateTexts(null);
-    }
-
-    private void updateTexts(String[] texts) {
-        if (texts != null && texts.length > 0) {
-            this.texts = texts;
-        } else {
-            int count = (int) Arrays.stream(shape).filter(s -> s instanceof TextShape).count();
-            this.texts = new String[count];
-            int i = 0;
-            for (Shape s : shape) {
-                if (s instanceof TextShape t) {
-                    this.texts[i++] = t.getText();
-                }
-            }
+        this.shape = ShapesFactory.createConnectorShapes(type);
+        if (shape == null) {
+            throw new IllegalArgumentException("Неизвестный тип связи: " + type);
+        }
+        this.fromPoint = from;
+        this.toPoint = to;
+        if (BASIC_TYPES.contains(type)) {
+            texts[LABEL] = "text";
+        } else if (type.equals("Связь ERD")) {
+            texts[LABEL_START] = "1";
+            texts[LABEL_END] = "N";
         }
     }
 
-    public DiagramElement getFromElement() {
-        return fromElement;
+    /** Положение и размер задают начало и конец линии, как в первой версии редактора. */
+    public DiagramConnector(String type, String[] texts, DiagramElement fromElement, DiagramElement toElement, Point2D position, Point2D size) {
+        this(type, position, position.add(size));
+        this.fromElement = fromElement;
+        this.toElement = toElement;
+        setTexts(texts);
     }
 
-    public void setFromElement(DiagramElement fromElement) {
+    public DiagramConnector(String type, DiagramElement fromElement, DiagramElement toElement, Point2D position) {
+        this(type, position, position.add(new Point2D(100, 0)));
         this.fromElement = fromElement;
+        this.toElement = toElement;
+    }
+
+    public DiagramConnector(String type, DiagramElement fromElement, DiagramElement toElement) {
+        this(type, fromElement, toElement, new Point2D(0, 0));
+    }
+
+    // ------------------------------------------------------------------ концы и привязка
+
+    public DiagramElement getFromElement() {
+        return fromElement;
     }
 
     public DiagramElement getToElement() {
         return toElement;
     }
 
-    public void setToElement(DiagramElement toElement) {
-        this.toElement = toElement;
+    public Point2D getFromAnchor() {
+        return fromAnchor;
     }
+
+    public Point2D getToAnchor() {
+        return toAnchor;
+    }
+
+    /** Начало линии: на контуре узла, если конец привязан, иначе свободная точка. */
+    public Point2D startPoint() {
+        if (fromElement instanceof DiagramNode node && fromAnchor != null) {
+            return node.anchorPoint(fromAnchor);
+        }
+        return fromPoint;
+    }
+
+    public Point2D endPoint() {
+        if (toElement instanceof DiagramNode node && toAnchor != null) {
+            return node.anchorPoint(toAnchor);
+        }
+        return toPoint;
+    }
+
+    /** Привязать начало к узлу; anchor — (u, v), см. DiagramNode.anchorPoint. */
+    public void attachFrom(DiagramElement element, Point2D anchor) {
+        if (fromElement instanceof DiagramNode old) {
+            old.removeConnectedElement(this);
+        }
+        fromElement = element;
+        fromAnchor = anchor;
+        if (element instanceof DiagramNode node) {
+            node.addConnectedElement(this);
+            fromPoint = node.anchorPoint(anchor);
+        }
+        invalidate();
+    }
+
+    public void attachTo(DiagramElement element, Point2D anchor) {
+        if (toElement instanceof DiagramNode old) {
+            old.removeConnectedElement(this);
+        }
+        toElement = element;
+        toAnchor = anchor;
+        if (element instanceof DiagramNode node) {
+            node.addConnectedElement(this);
+            toPoint = node.anchorPoint(anchor);
+        }
+        invalidate();
+    }
+
+    /** Отвязать начало и поставить его в заданную точку. */
+    public void detachFrom(Point2D point) {
+        if (fromElement instanceof DiagramNode old) {
+            old.removeConnectedElement(this);
+        }
+        fromElement = null;
+        fromAnchor = null;
+        fromPoint = point;
+        invalidate();
+    }
+
+    public void detachTo(Point2D point) {
+        if (toElement instanceof DiagramNode old) {
+            old.removeConnectedElement(this);
+        }
+        toElement = null;
+        toAnchor = null;
+        toPoint = point;
+        invalidate();
+    }
+
+    public void setFromElement(DiagramElement element) {
+        if (element == null) {
+            detachFrom(startPoint());
+        } else {
+            attachFrom(element, anchorOn(element, startPoint()));
+        }
+    }
+
+    public void setToElement(DiagramElement element) {
+        if (element == null) {
+            detachTo(endPoint());
+        } else {
+            attachTo(element, anchorOn(element, endPoint()));
+        }
+    }
+
+    /** Якорь на узле, ближайший к точке (для привязки без указания якоря). */
+    private static Point2D anchorOn(DiagramElement element, Point2D point) {
+        if (element instanceof DiagramNode node) {
+            return node.anchorFor(point, null);
+        }
+        return new Point2D(0.5, 0.5);
+    }
+
+    // ------------------------------------------------------------------ промежуточные точки
+
+    public List<Point2D> getPoints() {
+        return points;
+    }
+
+    public void addPoint(Point2D point) {
+        points.add(point);
+        invalidate();
+    }
+
+    /** Вставляет промежуточную точку на линию: ближе всего к заданной точке и по порядку вдоль линии. */
+    public int insertPointAt(Point2D point) {
+        List<Point2D> pts = route();
+        Point2D onLine = point;
+        double bestDistance = Double.MAX_VALUE;
+        double travelled = 0, at = 0;
+        for (int i = 1; i < pts.size(); i++) {
+            Point2D a = pts.get(i - 1), b = pts.get(i);
+            Point2D d = b.subtract(a);
+            double len2 = d.getX() * d.getX() + d.getY() * d.getY();
+            double k = len2 < 1e-9 ? 0 : Math.max(0, Math.min(1, point.subtract(a).dotProduct(d) / len2));
+            Point2D candidate = a.add(d.multiply(k));
+            double dist = candidate.distance(point);
+            if (dist < bestDistance) {
+                bestDistance = dist;
+                onLine = candidate;
+                at = travelled + Math.sqrt(len2) * k;
+            }
+            travelled += Math.sqrt(len2);
+        }
+        // точка встаёт после всех промежуточных точек, которые лежат на линии раньше неё
+        int index = 0;
+        for (Point2D waypoint : points) {
+            Double position = positionOnRoute(pts, waypoint);
+            if (position != null && position <= at + EPS) {
+                index++;
+            }
+        }
+        points.add(index, onLine);
+        invalidate();
+        return index;
+    }
+
+    /** Пройденный по ломаной путь до точки; null — ломаная через неё не проходит. */
+    private static Double positionOnRoute(List<Point2D> pts, Point2D point) {
+        double travelled = 0;
+        for (int i = 1; i < pts.size(); i++) {
+            Point2D a = pts.get(i - 1), b = pts.get(i);
+            Point2D d = b.subtract(a);
+            double len2 = d.getX() * d.getX() + d.getY() * d.getY();
+            if (len2 > 1e-9) {
+                double k = Math.max(0, Math.min(1, point.subtract(a).dotProduct(d) / len2));
+                if (a.add(d.multiply(k)).distance(point) < EPS) {
+                    return travelled + Math.sqrt(len2) * k;
+                }
+            }
+            travelled += Math.sqrt(len2);
+        }
+        return null;
+    }
+
+    public void setPoint(int index, Point2D point) {
+        points.set(index, point);
+        invalidate();
+    }
+
+    public void removePoint(int index) {
+        points.remove(index);
+        invalidate();
+    }
+
+    /** Расстояние от точки до ломаной. */
+    public double distanceToRoute(Point2D point) {
+        List<Point2D> pts = route();
+        double best = Double.MAX_VALUE;
+        for (int i = 1; i < pts.size(); i++) {
+            Point2D a = pts.get(i - 1), b = pts.get(i);
+            Point2D d = b.subtract(a);
+            double len2 = d.getX() * d.getX() + d.getY() * d.getY();
+            double t = len2 < 1e-9 ? 0 : Math.max(0, Math.min(1, point.subtract(a).dotProduct(d) / len2));
+            best = Math.min(best, a.add(d.multiply(t)).distance(point));
+        }
+        return best;
+    }
+
+    // ------------------------------------------------------------------ подписи
+
+    public Point2D getLabelOffset(int index) {
+        return labelOffsets[index];
+    }
+
+    public void setLabelOffset(int index, Point2D offset) {
+        labelOffsets[index] = offset;
+        invalidate();
+    }
+
+    /** Сдвиги подписей относительно автоматического положения (по одному на каждую подпись). */
+    public Point2D[] getLabelOffsets() {
+        return new Point2D[]{labelOffsets[0], labelOffsets[1], labelOffsets[2]};
+    }
+
+    // ------------------------------------------------------------------ прокладка
+
+    public boolean isOrthogonal() {
+        return ShapesFactory.isOrthogonal(type);
+    }
+
+    /** Вся ломаная от начала к концу, включая автоматические углы. */
+    public List<Point2D> route() {
+        if (route == null) {
+            ArrayList<Point2D> base = new ArrayList<>();
+            base.add(startPoint());
+            base.addAll(points);
+            base.add(endPoint());
+            route = isOrthogonal() ? ortho(base) : clean(base);
+        }
+        return route;
+    }
+
+    /** Сбрасывает вычисленную ломаную; вызывается после любого изменения концов или точек. */
+    public void invalidate() {
+        route = null;
+    }
+
+    /** Вызывается узлом, к которому привязана связь, когда он перемещается или меняет размер. */
+    public void updateConnections() {
+        invalidate();
+    }
+
+    /** Ось стороны узла: true — горизонталь (сторона E или W), false — вертикаль; null — конец свободен. */
+    private static Boolean sideAxis(DiagramElement element, Point2D anchor) {
+        if (!(element instanceof DiagramNode) || anchor == null) {
+            return null;
+        }
+        return Math.abs(anchor.getX() - 0.5) >= Math.abs(anchor.getY() - 0.5);
+    }
+
+    /** Знак направления от узла наружу вдоль оси. */
+    private static double outward(Point2D anchor, boolean horizontal) {
+        return horizontal ? (anchor.getX() >= 0.5 ? 1 : -1) : (anchor.getY() >= 0.5 ? 1 : -1);
+    }
+
+    /** Отступ, на который линия отходит от узла при обходе и от точки при развороте. */
+    private static final double MARGIN = 20;
+
+    /** Габарит узла начала или конца связи с отступом: линия не должна проходить внутри него. */
+    private record Box(double minX, double maxX, double minY, double maxY) {
+
+        double alongMin(boolean alongX) {
+            return alongX ? minX : minY;
+        }
+
+        double alongMax(boolean alongX) {
+            return alongX ? maxX : maxY;
+        }
+
+        double acrossMin(boolean alongX) {
+            return alongX ? minY : minX;
+        }
+
+        double acrossMax(boolean alongX) {
+            return alongX ? maxY : maxX;
+        }
+
+        boolean holds(double value, double min, double max) {
+            return min + EPS < value && value < max - EPS;
+        }
+
+        boolean holdsAlong(double value, boolean alongX) {
+            return holds(value, alongMin(alongX), alongMax(alongX));
+        }
+
+        boolean holdsAcross(double value, boolean alongX) {
+            return holds(value, acrossMin(alongX), acrossMax(alongX));
+        }
+    }
+
+    /** Условия на конце перегона: ось (true — горизонталь, null — свободно), направление вдоль неё и габарит узла. */
+    private record Port(Boolean axis, Double dir, Box box) {
+    }
+
+    private static final Port FREE = new Port(null, null, null);
+
+    /**
+     * Ортогональная прокладка: конец отходит от своей стороны узла, промежуточную точку линия проходит
+     * вдоль хорды между её соседями, а между соседними опорными точками вставляются углы.
+     */
+    private List<Point2D> ortho(ArrayList<Point2D> base) {
+        int n = base.size();
+        if (n < 2) {
+            return base;
+        }
+        ArrayList<Port> ports = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            if (i == 0 || i == n - 1) {
+                boolean start = i == 0;
+                ports.add(port(start ? fromElement : toElement, start ? fromAnchor : toAnchor, start));
+            } else {
+                boolean alongX = Math.abs(base.get(i + 1).getX() - base.get(i - 1).getX())
+                        >= Math.abs(base.get(i + 1).getY() - base.get(i - 1).getY());
+                ports.add(new Port(alongX, null, null));
+            }
+        }
+        ArrayList<Point2D> out = new ArrayList<>();
+        out.add(base.get(0));
+        for (int i = 1; i < n; i++) {
+            routeLeg(out, base.get(i - 1), ports.get(i - 1), base.get(i), ports.get(i));
+        }
+        return clean(out);
+    }
+
+    /** Конец на стороне узла: ось стороны, направление (из узла — для начала, в узел — для конца) и габарит узла. */
+    private static Port port(DiagramElement element, Point2D anchor, boolean start) {
+        Boolean axis = sideAxis(element, anchor);
+        if (axis == null || !(element instanceof DiagramNode node)) {
+            return FREE;
+        }
+        boolean alongX = axis;
+        Point2D pos = node.getPosition(), size = node.getSize();
+        double along = coord(pos, alongX), across = coord(pos, !alongX);
+        double alongTo = along + coord(size, alongX), acrossTo = across + coord(size, !alongX);
+        double dir = outward(anchor, alongX);
+        Box box = alongX
+                ? new Box(along - MARGIN, alongTo + MARGIN, across - MARGIN, acrossTo + MARGIN)
+                : new Box(across - MARGIN, acrossTo + MARGIN, along - MARGIN, alongTo + MARGIN);
+        return new Port(axis, start ? dir : -dir, box);
+    }
+
+    private static double coord(Point2D point, boolean x) {
+        return x ? point.getX() : point.getY();
+    }
+
+    /** Координаты перегона: (p, q) — начало, (r, s) — конец; p и r отсчитываются вдоль оси, q и s — поперёк. */
+    private static void addCorner(List<Point2D> out, double along, double across, boolean alongX) {
+        out.add(alongX ? new Point2D(along, across) : new Point2D(across, along));
+    }
+
+    /** Прокладывает перегон от a к b: добавляет к маршруту углы перегона и точку b. */
+    private static void routeLeg(List<Point2D> out, Point2D a, Port from, Point2D b, Port to) {
+        double dx = b.getX() - a.getX(), dy = b.getY() - a.getY();
+        if (Math.abs(dx) < EPS && Math.abs(dy) < EPS) {
+            out.add(b);
+            return;
+        }
+        // свободный конец получает ось другого конца; если свободны оба — вдоль более длинной стороны перегона
+        boolean exitX = from.axis() != null ? from.axis() : to.axis() != null ? !to.axis() : Math.abs(dx) >= Math.abs(dy);
+        boolean entryX = to.axis() != null ? to.axis() : !exitX;
+        boolean alongX = exitX;
+        double p = coord(a, alongX), q = coord(a, !alongX), r = coord(b, alongX), s = coord(b, !alongX);
+        if (exitX == entryX) {
+            sameAxisLeg(out, p, q, from.dir(), from.box(), r, s, to.dir(), to.box(), alongX);
+        } else {
+            crossAxisLeg(out, p, q, from.dir(), from.box(), r, s, to.dir(), to.box(), alongX);
+        }
+        out.add(b);
+    }
+
+    /** Перегон вдоль одной оси: прямая, ступенька из двух углов или объезд, если направления концов не дают пройти прямо. */
+    private static void sameAxisLeg(List<Point2D> out, double p, double q, Double u, Box start,
+                                    double r, double s, Double v, Box end, boolean alongX) {
+        if (Math.abs(s - q) < EPS) {
+            // точки на одной прямой: прямая годится, только если оба направления совпадают с ней
+            int forward = r > p ? 1 : -1;
+            if ((u == null || u == forward) && (v == null || v == forward)) {
+                return;
+            }
+            double ud = u != null ? u : (v != null ? -v : 1), vd = v != null ? v : -ud;
+            double across = clearAcross(q + MARGIN, p + ud * MARGIN, r - vd * MARGIN, start, end, alongX);
+            addCorner(out, p + ud * MARGIN, q, alongX);
+            addCorner(out, p + ud * MARGIN, across, alongX);
+            addCorner(out, r - vd * MARGIN, across, alongX);
+            addCorner(out, r - vd * MARGIN, s, alongX);
+            return;
+        }
+        double lower = Double.NEGATIVE_INFINITY, upper = Double.POSITIVE_INFINITY;
+        if (u != null) {
+            if (u > 0) {
+                lower = p + MARGIN;
+            } else {
+                upper = p - MARGIN;
+            }
+        }
+        if (v != null) {
+            if (v > 0) {
+                upper = Math.min(upper, r - MARGIN);
+            } else {
+                lower = Math.max(lower, r + MARGIN);
+            }
+        }
+        if (lower <= upper) {
+            // ступенька: поперечный участок посередине, но не ближе отступа к точке с заданным направлением
+            double m = Math.max(Math.min((p + r) / 2, upper), lower);
+            addCorner(out, m, q, alongX);
+            addCorner(out, m, s, alongX);
+            return;
+        }
+        // направления концов несовместимы: объезд с двумя поперечными участками
+        double side = r >= p ? 1 : -1;
+        double ud = u != null ? u : side, vd = v != null ? v : side;
+        double across = clearAcross((q + s) / 2, p + ud * MARGIN, r - vd * MARGIN, start, end, alongX);
+        addCorner(out, p + ud * MARGIN, q, alongX);
+        addCorner(out, p + ud * MARGIN, across, alongX);
+        addCorner(out, r - vd * MARGIN, across, alongX);
+        addCorner(out, r - vd * MARGIN, s, alongX);
+    }
+
+    /** Поперечная координата участка разворота: уводится за габарит узла, если участок прошёл бы сквозь узел. */
+    private static double clearAcross(double across, double from, double to, Box start, Box end, boolean alongX) {
+        double lo = Math.min(from, to), hi = Math.max(from, to);
+        for (Box box : new Box[]{start, end}) {
+            if (box == null) {
+                continue;
+            }
+            boolean alongside = lo < box.alongMax(alongX) - EPS && box.alongMin(alongX) + EPS < hi;
+            if (alongside && box.holdsAcross(across, alongX)) {
+                double min = box.acrossMin(alongX), max = box.acrossMax(alongX);
+                across = across > (min + max) / 2 ? max : min;
+            }
+        }
+        return across;
+    }
+
+    /**
+     * Перегон между перпендикулярными осями: (p, q) — начало, линия уходит из него вдоль первой координаты;
+     * (r, s) — конец, линия приходит в него вдоль второй координаты.
+     */
+    private static void crossAxisLeg(List<Point2D> out, double p, double q, Double u, Box start,
+                                     double r, double s, Double v, Box end, boolean alongX) {
+        boolean exitOk = u == null || u * (r - p) > EPS;
+        boolean entryOk = v == null || v * (s - q) > EPS;
+        // простой угол (r, q) не должен лежать внутри узла начала или конца
+        boolean cornerInStart = start != null && start.holdsAlong(r, alongX);
+        boolean cornerInEnd = end != null && end.holdsAlong(r, alongX) && end.holdsAcross(q, alongX);
+        double p1 = p, q1 = q;              // точка, от которой остаётся дойти до конца
+        if (!exitOk || cornerInStart) {
+            // конец не с той стороны, куда уходит линия из начала: отступить наружу и обойти узел начала
+            double ud = u != null ? u : (r >= p ? 1 : -1);
+            p1 = p + ud * MARGIN;
+            q1 = s >= q ? start.acrossMax(alongX) : start.acrossMin(alongX);
+            addCorner(out, p1, q, alongX);
+            addCorner(out, p1, q1, alongX);
+        }
+        // угол перед концом — (r, q1); если бы так линия вошла в узел конца не с той стороны — подойти сбоку
+        boolean simple = (v == null || v * (s - q1) > EPS)
+                && !(end != null && end.holdsAlong(r, alongX) && end.holdsAcross(q1, alongX));
+        if (simple) {
+            addCorner(out, r, q1, alongX);
+            return;
+        }
+        double vd = v != null ? v : (s >= q1 ? 1 : -1);
+        double s1 = s - vd * MARGIN;
+        double x1 = r;
+        if (end != null) {
+            double min = end.alongMin(alongX), max = end.alongMax(alongX);
+            x1 = p1 < min ? min : p1 > max ? max : (p1 - min < max - p1 ? min : max);
+        }
+        addCorner(out, x1, q1, alongX);
+        addCorner(out, x1, s1, alongX);
+        addCorner(out, r, s1, alongX);
+    }
+
+    /** Убирает совпадающие точки и точки, лежащие на прямой между соседними. */
+    private static List<Point2D> clean(List<Point2D> pts) {
+        ArrayList<Point2D> res = new ArrayList<>();
+        for (Point2D p : pts) {
+            if (res.isEmpty() || res.get(res.size() - 1).distance(p) >= EPS) {
+                res.add(p);
+            } else {
+                res.set(res.size() - 1, p);
+            }
+        }
+        for (int i = 1; i < res.size() - 1; ) {
+            Point2D a = res.get(i - 1), b = res.get(i), c = res.get(i + 1);
+            boolean collinear = (Math.abs(a.getX() - b.getX()) < EPS && Math.abs(b.getX() - c.getX()) < EPS)
+                    || (Math.abs(a.getY() - b.getY()) < EPS && Math.abs(b.getY() - c.getY()) < EPS);
+            if (collinear) {
+                res.remove(i);
+            } else {
+                i++;
+            }
+        }
+        if (res.size() == 1) {
+            res.add(res.get(0).add(new Point2D(EPS, 0)));
+        }
+        return res;
+    }
+
+    // ------------------------------------------------------------------ положение подписей
+
+    private List<Point2D> hops = List.of();        // «мостики»: задаются холстом перед отрисовкой
+
+    /** «Мостики» — точки, где эту связь пересекают вертикальные участки других; подпись их обходит. */
+    public void setHops(List<Point2D> hops) {
+        this.hops = hops;
+    }
+
+
+    /** Опорная точка подписи: у начала и у конца — на линии рядом с концом, основная — на середине самого длинного участка. */
+    public Point2D labelAnchor(int index) {
+        List<Point2D> pts = route();
+        Point2D a, b;
+        if (index == LABEL_START) {
+            a = pts.get(0);
+            b = pts.get(1);
+        } else if (index == LABEL_END) {
+            a = pts.get(pts.size() - 1);
+            b = pts.get(pts.size() - 2);
+        } else {
+            int k = longestSegment(pts, true);
+            a = pts.get(k);
+            b = pts.get(k + 1);
+            return new Point2D((a.getX() + b.getX()) / 2, (a.getY() + b.getY()) / 2);
+        }
+        Point2D u = direction(a, b);
+        return a.add(u.multiply(Math.min(10, a.distance(b) / 2)));
+    }
+
+    /**
+     * Опорная точка основной подписи: середина самого широкого свободного промежутка самого длинного
+     * горизонтального участка (заняты подписи у концов и «мостики»); когда подпись не помещается,
+     * она поднимается строкой выше линии.
+     */
+    private Point2D mainLabelAnchor() {
+        List<Point2D> pts = route();
+        int k = longestSegment(pts, true);
+        Point2D a = pts.get(k), b = pts.get(k + 1);
+        Point2D u = direction(a, b);
+        double len = a.distance(b);
+        Point2D mid = new Point2D((a.getX() + b.getX()) / 2, (a.getY() + b.getY()) / 2);
+        double width = LinkTextShape.widthOf(text(LABEL));
+        if (Math.abs(u.getY()) > Math.abs(u.getX())) {
+            return mid;
+        }
+
+        // занятые промежутки вдоль участка: подписи у концов и «мостики»
+        ArrayList<double[]> blocked = new ArrayList<>();
+        if (k == 0 && !text(LABEL_START).isEmpty()) {
+            blocked.add(new double[]{0, 15 + LinkTextShape.widthOf(text(LABEL_START)) + 6});
+        }
+        if (k == pts.size() - 2 && !text(LABEL_END).isEmpty()) {
+            blocked.add(new double[]{len - 15 - LinkTextShape.widthOf(text(LABEL_END)) - 6, len});
+        }
+        for (Point2D hop : hops) {
+            double at = (hop.getX() - a.getX()) * Math.signum(b.getX() - a.getX());
+            if (Math.abs(hop.getY() - a.getY()) < 1 && at > 0 && at < len) {
+                blocked.add(new double[]{at - ConnectorShape.HOP - 5, at + ConnectorShape.HOP + 5});
+            }
+        }
+        blocked.sort(Comparator.comparingDouble(interval -> interval[0]));
+
+        double lo = 0, hi = len, best = -1, cursor = 0;
+        for (double[] interval : blocked) {
+            if (interval[0] - cursor > best) {
+                lo = cursor;
+                hi = interval[0];
+                best = interval[0] - cursor;
+            }
+            cursor = Math.max(cursor, interval[1]);
+        }
+        if (len - cursor > best) {
+            lo = cursor;
+            hi = len;
+            best = len - cursor;
+        }
+
+        if (best >= width + 4) {
+            // подпись целиком внутри свободного промежутка
+            double centre = Math.max(Math.min((lo + hi) / 2, hi - width / 2 - 2), lo + width / 2 + 2);
+            return a.add(u.multiply(centre));
+        }
+
+        // строкой выше: линия и «мостик» остаются видны
+        double lift = LinkTextShape.heightOf(text(LABEL)) + 4;
+        return mid.subtract(0, lift);
+    }
+
+    private String text(int index) {
+        return index < texts.length && texts[index] != null ? texts[index] : "";
+    }
+
+    /** Единичный вектор движения вдоль линии у опорной точки подписи (у конца — по направлению к концу). */
+    private Point2D labelDirection(int index) {
+        List<Point2D> pts = route();
+        if (index == LABEL_START) {
+            return direction(pts.get(0), pts.get(1));
+        }
+        if (index == LABEL_END) {
+            return direction(pts.get(pts.size() - 2), pts.get(pts.size() - 1));
+        }
+        int k = longestSegment(pts, true);
+        return direction(pts.get(k), pts.get(k + 1));
+    }
+
+    public LinkTextShape.HAlign labelHAlign(int index) {
+        Point2D u = labelDirection(index);
+        boolean horizontal = Math.abs(u.getX()) >= Math.abs(u.getY());
+        if (index == LABEL_START) {
+            return !horizontal || u.getX() > 0 ? LinkTextShape.HAlign.LEFT : LinkTextShape.HAlign.RIGHT;
+        }
+        if (index == LABEL_END) {
+            return horizontal && u.getX() > 0 ? LinkTextShape.HAlign.RIGHT : LinkTextShape.HAlign.LEFT;
+        }
+        return horizontal ? LinkTextShape.HAlign.CENTER : LinkTextShape.HAlign.LEFT;
+    }
+
+    public LinkTextShape.VAlign labelVAlign(int index) {
+        Point2D u = labelDirection(index);
+        boolean horizontal = Math.abs(u.getX()) >= Math.abs(u.getY());
+        if (horizontal) {
+            return LinkTextShape.VAlign.BOTTOM;
+        }
+        return index == LABEL_START && u.getY() > 0 ? LinkTextShape.VAlign.TOP : LinkTextShape.VAlign.CENTER;
+    }
+
+    /** Самый длинный участок; при horizontalFirst горизонтальные участки предпочтительнее — на них читается подпись. */
+    private static int longestSegment(List<Point2D> pts, boolean horizontalFirst) {
+        int best = 0, bestHorizontal = -1;
+        double bestLength = -1, bestHorizontalLength = -1;
+        for (int i = 1; i < pts.size(); i++) {
+            Point2D a = pts.get(i - 1), b = pts.get(i);
+            double len = a.distance(b);
+            boolean horizontal = Math.abs(a.getX() - b.getX()) >= Math.abs(a.getY() - b.getY());
+            if (len > bestLength) {
+                bestLength = len;
+                best = i - 1;
+            }
+            if (horizontal && len > bestHorizontalLength) {
+                bestHorizontalLength = len;
+                bestHorizontal = i - 1;
+            }
+        }
+        return horizontalFirst && bestHorizontal >= 0 ? bestHorizontal : best;
+    }
+
+    private static Point2D direction(Point2D from, Point2D to) {
+        Point2D d = to.subtract(from);
+        return d.magnitude() < 1e-9 ? new Point2D(1, 0) : d.normalize();
+    }
+
+    /** Пересчитывает подпись: опорная точка, отступ от линии и сдвиг, заданный пользователем. */
+    private void placeLabel(LinkTextShape ts, int i) {
+        ts.setText(i < texts.length && texts[i] != null ? texts[i] : "");
+        Point2D a = i == LABEL ? mainLabelAnchor() : labelAnchor(i);
+        LinkTextShape.HAlign h = labelHAlign(i);
+        LinkTextShape.VAlign v = labelVAlign(i);
+        double x = a.getX() + (h == LinkTextShape.HAlign.LEFT ? LABEL_GAP : h == LinkTextShape.HAlign.RIGHT ? -LABEL_GAP : 0);
+        double y = a.getY() + (v == LinkTextShape.VAlign.BOTTOM ? -3 : v == LinkTextShape.VAlign.TOP ? 3 : 0);
+        Point2D off = labelOffsets[i];
+        ts.setAnchor(new Point2D(x + off.getX(), y + off.getY()));
+        ts.setAlign(h, v);
+    }
+
+    private void updateShapes() {
+        List<Point2D> pts = route();
+        for (Shape s : shape) {
+            if (s instanceof ConnectorShape cs) {
+                cs.setPoints(pts);
+            } else if (s instanceof LinkTextShape ts) {
+                placeLabel(ts, ts.getIndex());
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ состояние (отмена и повтор)
+
+    /** Снимок формы связи для отмены редактирования. */
+    public ConnectorState saveState() {
+        return new ConnectorState(fromElement, toElement, fromAnchor, toAnchor, fromPoint, toPoint, points, labelOffsets);
+    }
+
+    public void applyState(ConnectorState state) {
+        detachFrom(state.fromPoint);
+        detachTo(state.toPoint);
+        points = new ArrayList<>(state.points);
+        for (int i = 0; i < 3; i++) {
+            labelOffsets[i] = state.labelOffsets[i];
+        }
+        if (state.from != null) {
+            attachFrom(state.from, state.fromAnchor);
+        }
+        if (state.to != null) {
+            attachTo(state.to, state.toAnchor);
+        }
+        invalidate();
+    }
+
+    // ------------------------------------------------------------------ DiagramElement
 
     @Override
     public String getType() {
         return type;
     }
 
+    /** Начало линии. */
     @Override
     public Point2D getPosition() {
-        return position;
+        return startPoint();
     }
 
-    @Override
-    public void setPosition(Point2D position) {
-        this.position = position;
-    }
-
+    /** Конец минус начало. */
     @Override
     public Point2D getSize() {
-        return size;
+        return endPoint().subtract(startPoint());
     }
 
+    /** Сдвигает всю связь так, чтобы её начало оказалось в заданной точке. */
+    @Override
+    public void setPosition(Point2D position) {
+        Point2D d = position.subtract(startPoint());
+        if (fromElement == null) {
+            fromPoint = fromPoint.add(d);
+        }
+        if (toElement == null) {
+            toPoint = toPoint.add(d);
+        }
+        for (int i = 0; i < points.size(); i++) {
+            points.set(i, points.get(i).add(d));
+        }
+        invalidate();
+    }
+
+    /** Задаёт новый конец линии (для свободного конца). */
     @Override
     public void setSize(Point2D size) {
-        this.size = size;
-        updateShapes();
-    }
-
-    private void updateShapes() {
-        int text_itt = 0;
-        for (Shape s : shape) {
-            if (s instanceof TextShape t) {
-                t.setText(texts[text_itt++]);
-            }
-            s.setSize(new EditablePoint2D(size));
+        if (toElement == null) {
+            toPoint = startPoint().add(size);
         }
-    }
-
-    public void updateConnections() {
-        Point2D start = getPosition();
-        Point2D end = start.add(getSize());
-
-        if (fromElement != null) {
-            Point2D target = (toElement != null) ? toElement.getPosition().add(toElement.getSize().multiply(0.5)) : end;
-            start = intersectRectEdge(fromElement.getPosition(), fromElement.getSize(), target);
-        }
-
-        if (toElement != null) {
-            Point2D target = (fromElement != null) ? fromElement.getPosition().add(fromElement.getSize().multiply(0.5)) : start;
-            end = intersectRectEdge(toElement.getPosition(), toElement.getSize(), target);
-        }
-
-        setPosition(start);
-        setSize(end.subtract(start));
+        invalidate();
     }
 
     @Override
@@ -142,8 +824,21 @@ public class DiagramConnector implements DiagramElement {
 
     @Override
     public void setTexts(String[] texts) {
-        this.texts = texts;
+        String[] merged = {"", "", ""};
+        if (texts != null) {
+            for (int i = 0; i < Math.min(3, texts.length); i++) {
+                merged[i] = texts[i] != null ? texts[i] : "";
+            }
+        }
+        this.texts = merged;
+        invalidate();
+    }
+
+    /** Фигуры связи, готовые к отрисовке: линия и подписи. */
+    @Override
+    public Shape[] getShape() {
         updateShapes();
+        return shape;
     }
 
     @Override
@@ -152,53 +847,13 @@ public class DiagramConnector implements DiagramElement {
                 + "type='" + type + '\''
                 + ", fromElement='" + (fromElement != null ? fromElement.toString() : "none") + '\''
                 + ", toElement='" + (toElement != null ? toElement.toString() : "none") + '\''
-                + ", position=" + position
-                + ", size=" + size
+                + ", position=" + getPosition()
+                + ", size=" + getSize()
                 + '}';
     }
 
     @Override
     public DiagramElement clone() {
-        return new DiagramConnector(
-                this.type,
-                this.texts,
-                this.fromElement,
-                this.toElement,
-                new Point2D(this.position.getX(), this.position.getY()),
-                new Point2D(this.size.getX(), this.size.getY())
-        );
-    }
-
-    @Override
-    public Shape[] getShape() {
-        Shape[] copy = new Shape[shape.length];
-        for (int i = 0; i < shape.length; i++) {
-            copy[i] = shape[i].clone();
-        }
-        return copy;
-    }
-
-    public static Point2D intersectRectEdge(Point2D rectPos, Point2D rectSize, Point2D target) {
-        Point2D center = rectPos.add(rectSize.multiply(0.5));
-
-        double dx = target.getX() - center.getX();
-        double dy = target.getY() - center.getY();
-
-        if (dx == 0 && dy == 0) {
-            return center;
-        }
-
-        double halfW = rectSize.getX() / 2.0;
-        double halfH = rectSize.getY() / 2.0;
-
-        double tx = dx != 0 ? halfW / Math.abs(dx) : Double.POSITIVE_INFINITY;
-        double ty = dy != 0 ? halfH / Math.abs(dy) : Double.POSITIVE_INFINITY;
-
-        double t = Math.min(tx, ty);
-
-        return new Point2D(
-                center.getX() + dx * t,
-                center.getY() + dy * t
-        );
+        return new DiagramConnector(this.type, this.texts, this.fromElement, this.toElement, getPosition(), getSize());
     }
 }

@@ -1,6 +1,7 @@
 package qfox.diagrameditor.command;
 
 import qfox.diagrameditor.elements.DiagramElement;
+import qfox.diagrameditor.elements.DiagramNode;
 
 import javafx.geometry.Point2D;
 
@@ -10,15 +11,26 @@ public class UpdateElementCommand implements Command {
     private Point2D newPos;
     private Point2D newSize;
     private String[] newTexts;
+    private Boolean newBold;              // начертание текста узла; null — не меняется
+    private Boolean newItalic;
     private Point2D oldPos;
     private Point2D oldSize;
     private String[] oldTexts;
+    private Boolean oldBold;
+    private Boolean oldItalic;
 
     public UpdateElementCommand(DiagramElement element, Point2D newPos, Point2D newSize, String[] newTexts) {
+        this(element, newPos, newSize, newTexts, null, null);
+    }
+
+    public UpdateElementCommand(DiagramElement element, Point2D newPos, Point2D newSize, String[] newTexts,
+                                Boolean newBold, Boolean newItalic) {
         this.element = element;
         this.newPos = newPos;
         this.newSize = newSize;
         this.newTexts = newTexts;
+        this.newBold = newBold;
+        this.newItalic = newItalic;
     }
 
     @Override
@@ -35,6 +47,11 @@ public class UpdateElementCommand implements Command {
         if (newTexts != null && newTexts.length > 0) {
             element.setTexts(newTexts);
         }
+        if ((newBold != null || newItalic != null) && element instanceof DiagramNode node) {
+            oldBold = node.isBold();
+            oldItalic = node.isItalic();
+            node.setTextStyle(newBold != null ? newBold : oldBold, newItalic != null ? newItalic : oldItalic);
+        }
     }
 
     @Override
@@ -47,6 +64,9 @@ public class UpdateElementCommand implements Command {
         }
         if (oldTexts != null) {
             element.setTexts(oldTexts);
+        }
+        if (oldBold != null && element instanceof DiagramNode node) {
+            node.setTextStyle(oldBold, oldItalic);
         }
     }
 

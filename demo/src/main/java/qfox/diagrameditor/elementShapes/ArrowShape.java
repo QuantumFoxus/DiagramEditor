@@ -6,18 +6,26 @@ import javafx.scene.Node;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Line;
 import javafx.scene.shape.Polygon;
+import javafx.scene.shape.Polyline;
 
 public class ArrowShape extends LineShape {
 
     private HEAD_TYPES headType = HEAD_TYPES.DEFAULT;
 
     public static enum HEAD_TYPES {
+        NONE,
         DEFAULT,
         EMPTY,
         TICK,
         CROSS,
         DIAMOND,
-        DIAMOND_EMPTY
+        DIAMOND_EMPTY,
+        DOT,
+        CROWS_FOOT,
+        ONE,
+        ZERO_ONE,
+        ZERO_MANY,
+        ONE_MANY
     };
 
     public ArrowShape(EditablePoint2D pos, EditablePoint2D size) {
@@ -101,13 +109,11 @@ public class ArrowShape extends LineShape {
     }
 
     @Override
-
     public Shape clone() {
         return new ArrowShape(pos.copy(), size.copy(), dashed, bold, headType);
     }
 
     @Override
-
     public Point2D getSize() {
         return size;
     }
