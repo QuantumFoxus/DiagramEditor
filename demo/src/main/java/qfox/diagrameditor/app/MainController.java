@@ -1132,6 +1132,9 @@ public class MainController implements CanvasListener {
         }
         zoomScale.setX(zoom);
         zoomScale.setY(zoom);
+        if (view != null) {
+            view.setZoom(zoom);         // зона захвата связей остаётся постоянной на экране
+        }
         if (canvasHost != null) {
             canvasHost.setPrefWidth(2 * CANVAS_PAD + CANVAS_SIZE * zoom);
             canvasHost.setPrefHeight(2 * CANVAS_PAD + CANVAS_SIZE * zoom);

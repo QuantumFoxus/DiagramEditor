@@ -35,6 +35,7 @@ public class CanvasView {
     private static final double SELECTION_POLYGON_OFFSET = 10;
     private static final double SNAP_DISTANCE = 8;       // на таком расстоянии конец связи «прилипает» к узлу
     private static final double POINT_MERGE_DISTANCE = 6; // точка, отпущенная на другой точке излома, сливается с ней
+    private static final double CONNECTOR_HIT_WIDTH = 20; // ширина полосы захвата связи на экране, px (не зависит от масштаба)
 
     /** Что редактируется перетаскиванием маркера. */
     private enum Edit { NONE, END_FROM, END_TO, POINT, LABEL }
@@ -47,6 +48,8 @@ public class CanvasView {
     private DiagramElement draggedElement;
     private final Map<DiagramElement, List<Node>> elementNodes = new HashMap<>();
     private final Set<Node> linkLabels = Collections.newSetFromMap(new IdentityHashMap<>());   // подписи связей: рисуются над узлами
+    private final Set<Polyline> connectorHits = Collections.newSetFromMap(new IdentityHashMap<>()); // полосы захвата связей
+    private double zoom = 1.0;             // масштаб холста: ширина полосы захвата задаётся в экранных пикселях
     private Pane canvasPane;
     private List<DiagramElement> elements = List.of();
 
@@ -92,6 +95,7 @@ public class CanvasView {
         canvasPane.getChildren().clear();
         elementNodes.clear();
         linkLabels.clear();
+        connectorHits.clear();
         pendingLinkNodes.clear();
         drawGrid();
 
@@ -166,11 +170,14 @@ public class CanvasView {
         List<Point2D> pts = dc.route();
 
         Polyline hit = new Polyline(coords(pts));
+        hit.setFill(null);
         hit.setStroke(Color.TRANSPARENT);
-        hit.setStrokeWidth(14);
+        hit.setStrokeWidth(hitWidth());
         hit.setStrokeLineJoin(StrokeLineJoin.ROUND);
+        hit.setStrokeLineCap(StrokeLineCap.ROUND);
         hit.setPickOnBounds(false);
         hit.setUserData(dc);
+        connectorHits.add(hit);
         hit.setOnMouseClicked(e -> {
             if (e.getButton() != MouseButton.PRIMARY) {
                 return;
@@ -198,6 +205,10 @@ public class CanvasView {
             if (node == null) {
                 continue;
             }
+            if (s instanceof ConnectorShape) {
+                // видимая линия и наконечники не ловят мышь: щелчок по ним доходит до полосы захвата
+                node.setMouseTransparent(true);
+            }
             node.setPickOnBounds(false);
             nodes.add(node);
             if (s instanceof LinkTextShape ts) {
@@ -219,6 +230,7 @@ public class CanvasView {
         if (old != null) {
             canvasPane.getChildren().removeAll(old);
             linkLabels.removeAll(old);
+            connectorHits.removeAll(old);
         }
         // «мостики» пересчитываются: при переносе узлов и концов пересечения с другими связями меняются
         List<DiagramConnector> all = new ArrayList<>();
@@ -357,14 +369,33 @@ public class CanvasView {
             return;
         }
         canvasPane.getChildren().removeAll(pendingLinkNodes);
+        connectorHits.removeAll(pendingLinkNodes);
         pendingLinkNodes.clear();
     }
 
     private void drawPendingLink() {
         canvasPane.getChildren().removeAll(pendingLinkNodes);
+        connectorHits.removeAll(pendingLinkNodes);
         pendingLinkNodes.clear();
         pendingLinkNodes.addAll(buildConnectorNodes(pendingLink, List.of()));
         canvasPane.getChildren().addAll(pendingLinkNodes);
+    }
+
+    /** Ширина полосы захвата связи в координатах холста: на экране она всегда около CONNECTOR_HIT_WIDTH. */
+    private double hitWidth() {
+        return CONNECTOR_HIT_WIDTH / Math.max(0.05, zoom);
+    }
+
+    /** Масштаб холста влияет только на экранный размер зоны захвата связей, не на вид линии. */
+    public void setZoom(double zoom) {
+        if (!(zoom > 0) || !Double.isFinite(zoom)) {
+            return;
+        }
+        this.zoom = zoom;
+        double width = hitWidth();
+        for (Polyline hit : connectorHits) {
+            hit.setStrokeWidth(width);
+        }
     }
 
     private Point2D canvasPoint(MouseEvent e) {
