@@ -119,6 +119,12 @@ public class MainController implements CanvasListener {
     private Label zoomLabel;
 
     @FXML
+    private Button undoButton;
+
+    @FXML
+    private Button redoButton;
+
+    @FXML
     private TextField paletteFilter;
 
     @FXML
@@ -937,12 +943,26 @@ public class MainController implements CanvasListener {
         }
     }
 
-    /** Заглушка панели параметров, когда ни один элемент не выбран. */
+    /** Заглушка панели параметров, когда ни один элемент не выбран: подсказка и состав схемы. */
     private void showPropertiesPlaceholder() {
-        Label empty = new Label("Элемент не выбран.\nЩёлкните по фигуре или связи на холсте, чтобы изменить её параметры.");
-        empty.setWrapText(true);
-        empty.setOpacity(0.6);
-        VBox box = new VBox(empty);
+        int nodes = 0, links = 0;
+        if (controller != null) {
+            for (DiagramElement element : controller.getModel().getElements()) {
+                if (element instanceof DiagramNode) {
+                    nodes++;
+                } else {
+                    links++;
+                }
+            }
+        }
+        Label title = new Label("Элемент не выбран");
+        title.getStyleClass().add("section-title");
+        Label hint = new Label("Щёлкните по фигуре или связи на холсте, чтобы изменить её параметры.");
+        hint.setWrapText(true);
+        hint.setOpacity(0.65);
+        Label stats = new Label("На схеме: фигур — " + nodes + ", связей — " + links + ".");
+        stats.setOpacity(0.65);
+        VBox box = new VBox(6, title, hint, stats);
         box.setPadding(new Insets(8));
         propertiesPane.setContent(box);
     }
@@ -1070,6 +1090,15 @@ public class MainController implements CanvasListener {
 
     private void updateCanvas() {
         view.render(canvasPane, controller.getModel().getElements());
+        if (undoButton != null) {
+            undoButton.setDisable(controller.isUndoEmpty());
+        }
+        if (redoButton != null) {
+            redoButton.setDisable(controller.isRedoEmpty());
+        }
+        if (lastSelected == null && propertiesPane != null) {
+            showPropertiesPlaceholder();
+        }
     }
 
     public void showProperties(DiagramElement element) {

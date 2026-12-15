@@ -156,4 +156,8 @@ public class DiagramController {
         return !invoker.canUndo();
     }
 
+    public boolean isRedoEmpty() {
+        return !invoker.canRedo();
+    }
+
 }

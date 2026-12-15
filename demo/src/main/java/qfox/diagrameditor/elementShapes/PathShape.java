@@ -21,7 +21,7 @@ public class PathShape extends RectangleShape {
 
     public enum Kind {
         RECT, ROUNDED, STADIUM, PARALLELOGRAM, DOCUMENT, HEXAGON, CYLINDER, PACKAGE, FOLDED, PENTAGON, CHEVRON,
-        CUBE, LOLLIPOP, SOCKET, DOT, BULLSEYE, CIRCLE_X, SELF_MESSAGE, MANUAL_INPUT, DISPLAY
+        CUBE, LOLLIPOP, SOCKET, DOT, BULLSEYE, CIRCLE_X, SELF_MESSAGE, MANUAL_INPUT, DISPLAY, TRIANGLE
     }
 
     private final Kind kind;
@@ -113,6 +113,7 @@ public class PathShape extends RectangleShape {
             case SELF_MESSAGE -> node = selfMessage(x, y, w, h);
             case MANUAL_INPUT -> node = polygon(x, y + h * 0.26, x + w, y, x + w, y + h, x, y + h);
             case DISPLAY -> node = display(x, y, w, h);
+            case TRIANGLE -> node = polygon(x + w / 2, y, x + w, y + h, x, y + h);
             default -> node = rect(x, y, w, h, 0);
         }
         return node;
