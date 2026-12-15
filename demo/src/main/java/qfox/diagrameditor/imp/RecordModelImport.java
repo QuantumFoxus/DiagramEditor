@@ -132,6 +132,7 @@ final class RecordModelImport {
                     ImportNode node = centered(str(n, "id"), typeOf(kind), center, w, h);
                     node.texts = texts;
                     node.bold = flag(kw, "bold");      // текст модели уже разбит на строки; фигура подгоняется под них
+                    node.wrap = true;                  // ширина фигуры задана моделью: текст переносится по ней
                     result.add(node);
                 }
             }
