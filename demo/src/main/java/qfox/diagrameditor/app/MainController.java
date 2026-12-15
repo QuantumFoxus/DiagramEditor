@@ -108,6 +108,7 @@ public class MainController implements CanvasListener {
     private double diagramCenterX, diagramCenterY;  // центр показанной схемы: к нему окно возвращается при смене размера
     private boolean autoCenter;                     // схема ещё показана целиком: прокрутку и масштаб не меняли вручную
     private boolean settingScroll;                  // значения прокрутки выставляются программно
+    private boolean resizing;                       // окно меняет размер: прокрутка меняется вслед за областью просмотра
 
     private DiagramController controller;
     private CanvasView view;
@@ -531,21 +532,26 @@ public class MainController implements CanvasListener {
         applyZoom();
         canvasScroll.setHvalue(0.5);
         canvasScroll.setVvalue(0.5);
-        // ручная прокрутка выключает автоматическое удержание схемы в центре
+        // ручная прокрутка выключает автоматическое удержание схемы в центре;
+        // прокрутка, которую область просмотра меняет сама при изменении размера окна, не считается
         canvasScroll.hvalueProperty().addListener((o, a, b) -> {
-            if (!settingScroll) {
+            if (!settingScroll && !resizing) {
                 autoCenter = false;
             }
         });
         canvasScroll.vvalueProperty().addListener((o, a, b) -> {
-            if (!settingScroll) {
+            if (!settingScroll && !resizing) {
                 autoCenter = false;
             }
         });
         // после изменения размера окна (разворота на весь экран и т. п.) схема снова ставится в центр
         canvasScroll.viewportBoundsProperty().addListener((o, a, b) -> {
-            if (autoCenter && b.getWidth() > 0 && b.getHeight() > 0) {
-                Platform.runLater(this::recenterDiagram);
+            if (b.getWidth() > 0 && b.getHeight() > 0) {
+                resizing = true;
+                Platform.runLater(() -> {
+                    recenterDiagram();
+                    resizing = false;
+                });
             }
         });
         canvasPane.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
