@@ -914,10 +914,101 @@ public class MainController implements CanvasListener {
         tooltip.setWrapText(true);
         button.setTooltip(tooltip);
         button.setOnAction(e -> {
+            if (ShapesFactory.isConnectorType(type) && createConnectorBetweenSelected(type)) {
+                return;
+            }
             boolean turnOff = addMode && selectedType.equals(type);
             setTool(turnOff ? "none" : type, turnOff ? null : button);
         });
         return button;
+    }
+
+    /**
+     * Если на холсте выбраны ровно два узла, сразу создаёт связь от первого (номер 1) ко второму (номер 2).
+     * Стороны и точки привязки перебираются так, чтобы маршрут сразу получился кратчайшим.
+     */
+    private boolean createConnectorBetweenSelected(String type) {
+        List<DiagramElement> selected = view.getSelectedElements();
+        if (selected.size() != 2
+                || !(selected.get(0) instanceof DiagramNode from)
+                || !(selected.get(1) instanceof DiagramNode to)
+                || from == to) {
+            return false;
+        }
+        DiagramConnector connector = new DiagramConnector(type, from, to, from.getPosition());
+        List<Point2D> fromAnchors = connectionAnchors(from, to);
+        List<Point2D> toAnchors = connectionAnchors(to, from);
+        Point2D bestFrom = fromAnchors.get(0), bestTo = toAnchors.get(0);
+        double bestLength = Double.POSITIVE_INFINITY;
+        int bestBends = Integer.MAX_VALUE;
+        for (Point2D fa : fromAnchors) {
+            for (Point2D ta : toAnchors) {
+                connector.attachFrom(from, fa);
+                connector.attachTo(to, ta);
+                connector.invalidate();
+                List<Point2D> route = connector.route();
+                double length = 0;
+                for (int i = 1; i < route.size(); i++) {
+                    length += route.get(i - 1).distance(route.get(i));
+                }
+                int bends = Math.max(0, route.size() - 2);
+                if (length < bestLength - 1e-6 || (Math.abs(length - bestLength) <= 1e-6 && bends < bestBends)) {
+                    bestLength = length;
+                    bestBends = bends;
+                    bestFrom = fa;
+                    bestTo = ta;
+                }
+            }
+        }
+        connector.attachFrom(from, bestFrom);
+        connector.attachTo(to, bestTo);
+        connector.invalidate();
+        connector.route();                       // маршрут готов сразу, без ручной протяжки
+
+        setTool("none", null);
+        controller.addConnector(connector);
+        updateCanvas();
+        view.select(connector);
+        showHint("Связь «" + type + "» создана между выбранными элементами: 1 → 2.");
+        return true;
+    }
+
+    private static List<Point2D> connectionAnchors(DiagramNode node, DiagramNode other) {
+        Point2D pos = node.getPosition();
+        double w = Math.max(1, node.getSize().getX());
+        double h = Math.max(1, node.getSize().getY());
+        Point2D otherCenter = new Point2D(other.getPosition().getX() + other.getSize().getX() / 2,
+                other.getPosition().getY() + other.getSize().getY() / 2);
+        double u = clampAnchor((otherCenter.getX() - pos.getX()) / w);
+        double v = clampAnchor((otherCenter.getY() - pos.getY()) / h);
+        List<Point2D> raw = new ArrayList<>();
+        raw.add(new Point2D(0, 0.5));
+        raw.add(new Point2D(1, 0.5));
+        raw.add(new Point2D(0.5, 0));
+        raw.add(new Point2D(0.5, 1));
+        raw.add(new Point2D(0, v));
+        raw.add(new Point2D(1, v));
+        raw.add(new Point2D(u, 0));
+        raw.add(new Point2D(u, 1));
+        raw.add(node.anchorFor(otherCenter, otherCenter));
+        List<Point2D> unique = new ArrayList<>();
+        for (Point2D anchor : raw) {
+            boolean duplicate = false;
+            for (Point2D kept : unique) {
+                if (Math.abs(anchor.getX() - kept.getX()) < 0.02 && Math.abs(anchor.getY() - kept.getY()) < 0.02) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) {
+                unique.add(anchor);
+            }
+        }
+        return unique;
+    }
+
+    private static double clampAnchor(double value) {
+        return Math.max(0.03, Math.min(0.97, value));
     }
 
     /** Включает инструмент добавления (или выключает все) и подсвечивает его кнопку. */

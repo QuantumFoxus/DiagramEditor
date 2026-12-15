@@ -93,6 +93,23 @@
     -fx-text-fill: #101010;
 }
 
+/* номер выделенного элемента (при выделении до трёх элементов) */
+.selection-badge {
+    -fx-background-color: #2f7fd1;
+    -fx-background-radius: 11;
+    -fx-border-color: #ffffff;
+    -fx-border-radius: 11;
+    -fx-border-width: 1.5;
+    -fx-effect: dropshadow(gaussian, #00000038, 4, 0, 0, 1);
+}
+
+.canvas-sheet .selection-badge .label {
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
+    -fx-padding: 0;
+}
+
 /* ------------------------------------------------------------------ палитра */
 .elements-accordion {
     -fx-background-color: transparent;

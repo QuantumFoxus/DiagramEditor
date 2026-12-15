@@ -21,11 +21,15 @@ import qfox.diagrameditor.elements.DiagramConnector;
 import qfox.diagrameditor.elements.DiagramElement;
 import qfox.diagrameditor.elements.DiagramNode;
 import javafx.geometry.Point2D;
+import javafx.geometry.Pos;
+import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.control.Label;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
+import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.Polyline;
@@ -50,7 +54,9 @@ public class CanvasView {
 
     private DiagramElement selectedElement;
     private final Set<DiagramElement> selectedElements = new LinkedHashSet<>();
+    private final Map<DiagramElement, StackPane> selectionBadges = new LinkedHashMap<>();
     private final Map<DiagramNode, Rectangle> multiOutlines = new LinkedHashMap<>();
+    private Group resizePreview;         // полупрозрачный предпросмотр растягиваемого элемента
     private javafx.scene.shape.Shape selectionRect;
     private Circle selectedFrom;
     private Circle selectedTo;
@@ -117,6 +123,7 @@ public class CanvasView {
             attach(pane);
         }
         this.elements = elements;
+        removeResizePreview();
         canvasPane.getChildren().clear();
         elementNodes.clear();
         linkLabels.clear();
@@ -376,6 +383,11 @@ public class CanvasView {
             if (e.getButton() != MouseButton.PRIMARY) {
                 return;
             }
+            if (e.isControlDown()) {
+                toggleSelection(dc);
+                e.consume();
+                return;
+            }
             if (e.getClickCount() == 2) {
                 // двойной щелчок по линии ставит точку излома — на самой линии, форма линии не меняется
                 ConnectorState before = dc.saveState();
@@ -606,6 +618,11 @@ public class CanvasView {
             if (e.getButton() != MouseButton.PRIMARY) {
                 return;
             }
+            if (e.isControlDown()) {
+                toggleSelection(element);   // Ctrl+щелчок добавляет элемент в выделение или убирает его
+                e.consume();
+                return;
+            }
             if (e.getClickCount() == 2) {
                 select(element);
                 if (listener != null) {
@@ -620,6 +637,9 @@ public class CanvasView {
         node.setOnMousePressed(e -> {
             if (e.getButton() != MouseButton.PRIMARY) {
                 return;
+            }
+            if (e.isControlDown()) {
+                return;                     // выделение переключит щелчок, перетаскивание не начинается
             }
             dragStartX = e.getSceneX();
             dragStartY = e.getSceneY();
@@ -712,6 +732,11 @@ public class CanvasView {
             selectedFrom.setTranslateY(ty);
             selectedTo.setTranslateX(tx);
             selectedTo.setTranslateY(ty);
+        }
+        StackPane selectedBadge = selectionBadges.get(element);
+        if (selectedBadge != null) {
+            selectedBadge.setTranslateX(tx);
+            selectedBadge.setTranslateY(ty);
         }
 
         // модель сдвигается сразу, чтобы связи следовали за узлом; при отпускании положение зафиксирует команда
@@ -817,6 +842,13 @@ public class CanvasView {
             dc.applyState(entry.getValue());
             dc.setPosition(dc.startPoint().add(delta));
         }
+        for (Map.Entry<DiagramElement, StackPane> entry : selectionBadges.entrySet()) {
+            DiagramElement selected = entry.getKey();
+            if (groupOrigins.containsKey(selected) || groupConnectorOrigins.containsKey(selected)) {
+                entry.getValue().setTranslateX(delta.getX());
+                entry.getValue().setTranslateY(delta.getY());
+            }
+        }
         Set<DiagramConnector> toRedraw = new LinkedHashSet<>(groupConnectorOrigins.keySet());
         for (DiagramNode node : groupOrigins.keySet()) {
             for (DiagramElement connected : node.getConnectedElements()) {
@@ -885,6 +917,10 @@ public class CanvasView {
         }
         for (Map.Entry<DiagramConnector, ConnectorState> entry : groupConnectorOrigins.entrySet()) {
             entry.getKey().applyState(entry.getValue());
+        }
+        for (StackPane badge : selectionBadges.values()) {
+            badge.setTranslateX(0);
+            badge.setTranslateY(0);
         }
         resetGroupDrag();
         if (listener != null && !moved.isEmpty()) {
@@ -1047,13 +1083,20 @@ public class CanvasView {
 
         node.setOnMouseClicked(e -> {
             if (e.getButton() == MouseButton.PRIMARY) {
-                select(dc);
+                if (e.isControlDown()) {
+                    toggleSelection(dc);
+                } else {
+                    select(dc);
+                }
                 e.consume();
             }
         });
 
         node.setOnMousePressed(e -> {
             if (e.getButton() != MouseButton.PRIMARY) {
+                return;
+            }
+            if (e.isControlDown()) {
                 return;
             }
             select(dc);
@@ -1141,6 +1184,27 @@ public class CanvasView {
         }
     }
 
+    /** Ctrl+щелчок: добавляет элемент в выделение или убирает его; порядок выделения сохраняется. */
+    public void toggleSelection(DiagramElement element) {
+        if (selectedElements.contains(element)) {
+            selectedElements.remove(element);
+        } else {
+            selectedElements.add(element);
+        }
+        selectedElement = selectedElements.size() == 1 ? selectedElements.iterator().next() : null;
+        applyConnectorHighlights();
+        updateSelection();
+        if (listener != null) {
+            if (selectedElements.isEmpty()) {
+                listener.onElementUnselected();
+            } else if (selectedElements.size() == 1) {
+                listener.onElementSelected(selectedElements.iterator().next());
+            } else {
+                listener.onElementsSelected(new ArrayList<>(selectedElements));
+            }
+        }
+    }
+
     /** Заменяет выделение группой элементов (область) и сообщает панели параметров. */
     public void selectMultiple(Collection<DiagramElement> elements) {
         if (elements == null || elements.isEmpty()) {
@@ -1199,6 +1263,7 @@ public class CanvasView {
         selectedElement = null;
         draggedElement = null;
         resetGroupDrag();
+        removeResizePreview();
         applyConnectorHighlights();
         removeSelection();
         if (listener != null) {
@@ -1267,6 +1332,9 @@ public class CanvasView {
                     canvasPane.getChildren().add(outline);
                 }
             }
+            if (selectedElements.size() == 2) {
+                addSelectionBadges();
+            }
             return;
         }
 
@@ -1290,6 +1358,7 @@ public class CanvasView {
             canvasPane.getChildren().add(selectionRect);
             canvasPane.getChildren().addAll(selectedFrom, selectedTo);
             canvasPane.getChildren().addAll(pointHandles);
+            addSelectionBadges();
             return;
         }
 
@@ -1305,6 +1374,55 @@ public class CanvasView {
         selectedFrom = cornerHandle(pos, single, true);
         selectedTo = cornerHandle(pos.add(size), single, false);
         canvasPane.getChildren().addAll(selectionRect, selectedFrom, selectedTo);
+        addSelectionBadges();
+    }
+
+    /** Номера в углах выбранных элементов (1, 2), пока выделено меньше трёх элементов. */
+    private void addSelectionBadges() {
+        if (selectedElements.size() >= 3) {
+            return;
+        }
+        int number = 1;
+        for (DiagramElement element : selectedElements) {
+            StackPane badge = createSelectionBadge(number++);
+            selectionBadges.put(element, badge);
+            positionSelectionBadge(element, badge);
+            canvasPane.getChildren().add(badge);
+        }
+    }
+
+    private StackPane createSelectionBadge(int number) {
+        Label label = new Label(String.valueOf(number));
+        StackPane badge = new StackPane(label);
+        badge.getStyleClass().add("selection-badge");
+        badge.setAlignment(Pos.CENTER);
+        badge.setMinSize(22, 22);
+        badge.setPrefSize(22, 22);
+        badge.setMaxSize(22, 22);
+        badge.setMouseTransparent(true);
+        return badge;
+    }
+
+    private void positionSelectionBadge(DiagramElement element, StackPane badge) {
+        Point2D corner = elementCorner(element);
+        badge.setLayoutX(Math.max(0, corner.getX() - 11));
+        badge.setLayoutY(Math.max(0, corner.getY() - 11));
+    }
+
+    private Point2D elementCorner(DiagramElement element) {
+        if (element instanceof DiagramConnector dc) {
+            List<Point2D> pts = dc.route();
+            if (!pts.isEmpty()) {
+                double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE;
+                for (Point2D p : pts) {
+                    minX = Math.min(minX, p.getX());
+                    minY = Math.min(minY, p.getY());
+                }
+                return new Point2D(minX, minY);
+            }
+        }
+        Point2D pos = element.getPosition();
+        return pos == null ? new Point2D(0, 0) : pos;
     }
 
     /** Обновляет положение рамки и маркеров выбранной связи, не пересоздая маркер, который перетаскивают. */
@@ -1326,9 +1444,15 @@ public class CanvasView {
             pointHandles.get(i).setCenterX(p.getX());
             pointHandles.get(i).setCenterY(p.getY());
         }
+        StackPane badge = selectionBadges.get(dc);
+        if (badge != null) {
+            badge.setTranslateX(0);
+            badge.setTranslateY(0);
+            positionSelectionBadge(dc, badge);
+        }
     }
 
-    /** Угловой маркер узла: перетаскиванием узел растягивается. */
+    /** Угловой маркер узла: перетаскиванием узел растягивается; во время протяжки виден прозрачный предпросмотр. */
     private Circle cornerHandle(Point2D at, DiagramElement element, boolean topLeft) {
         Circle handle = new Circle(at.getX(), at.getY(), SELECTION_POLYGON_OFFSET, Color.DODGERBLUE);
         handle.setFill(Color.TRANSPARENT);
@@ -1344,42 +1468,92 @@ public class CanvasView {
             Point2D d = dragDelta(e);
             handle.setCenterX(handle.getCenterX() + d.getX());
             handle.setCenterY(handle.getCenterY() + d.getY());
+            Point2D[] bounds = resizeBounds(element, topLeft,
+                    new Point2D(handle.getCenterX(), handle.getCenterY()));
+            showResizePreview(element, bounds[0], bounds[1]);
             e.consume();
         });
 
         handle.setOnMouseReleased(e -> {
-            Point2D p = new Point2D(handle.getCenterX(), handle.getCenterY());
-            double minSize = Math.max(8, gridSize > 1 ? gridSize : 8);
-            if (topLeft) {
-                Point2D pos = element.getPosition();
-                Point2D bottomRight = pos.add(element.getSize());
-                Point2D target = snap(p, gridSize);
-                double nx = Math.min(target.getX(), bottomRight.getX() - minSize);
-                double ny = Math.min(target.getY(), bottomRight.getY() - minSize);
-                double nw = snap(bottomRight.getX() - nx, gridSize);
-                double nh = snap(bottomRight.getY() - ny, gridSize);
-                if (nw < minSize) {
-                    nw = minSize;
-                    nx = bottomRight.getX() - minSize;
-                }
-                if (nh < minSize) {
-                    nh = minSize;
-                    ny = bottomRight.getY() - minSize;
-                }
-                if (listener != null) {
-                    listener.onElementUpdated(element, new Point2D(nx, ny), new Point2D(nw, nh), null);
-                }
-            } else {
-                Point2D newSize = snap(p.subtract(element.getPosition()), gridSize);
-                double nw = Math.max(minSize, newSize.getX());
-                double nh = Math.max(minSize, newSize.getY());
-                if (listener != null) {
-                    listener.onElementResized(element, new Point2D(nw, nh));
+            Point2D[] bounds = resizeBounds(element, topLeft,
+                    new Point2D(handle.getCenterX(), handle.getCenterY()));
+            removeResizePreview();
+            if (listener != null) {
+                if (topLeft) {
+                    listener.onElementUpdated(element, bounds[0], bounds[1], null);
+                } else {
+                    listener.onElementResized(element, bounds[1]);
                 }
             }
             e.consume();
         });
         return handle;
+    }
+
+    /** Новые положение и размер при растягивании угловым маркером (с привязкой к сетке и минимумом). */
+    private Point2D[] resizeBounds(DiagramElement element, boolean topLeft, Point2D p) {
+        double minSize = Math.max(8, gridSize > 1 ? gridSize : 8);
+        if (topLeft) {
+            Point2D pos = element.getPosition();
+            Point2D bottomRight = pos.add(element.getSize());
+            Point2D target = snap(p, gridSize);
+            double nx = Math.min(target.getX(), bottomRight.getX() - minSize);
+            double ny = Math.min(target.getY(), bottomRight.getY() - minSize);
+            double nw = snap(bottomRight.getX() - nx, gridSize);
+            double nh = snap(bottomRight.getY() - ny, gridSize);
+            if (nw < minSize) {
+                nw = minSize;
+                nx = bottomRight.getX() - minSize;
+            }
+            if (nh < minSize) {
+                nh = minSize;
+                ny = bottomRight.getY() - minSize;
+            }
+            return new Point2D[]{new Point2D(nx, ny), new Point2D(nw, nh)};
+        }
+        Point2D pos = element.getPosition();
+        Point2D newSize = snap(p.subtract(pos), gridSize);
+        double nw = Math.max(minSize, newSize.getX());
+        double nh = Math.max(minSize, newSize.getY());
+        return new Point2D[]{pos, new Point2D(nw, nh)};
+    }
+
+    /** Полупрозрачный предпросмотр элемента в новых границах во время растягивания. */
+    private void showResizePreview(DiagramElement element, Point2D newPos, Point2D newSize) {
+        if (resizePreview == null) {
+            resizePreview = new Group();
+            resizePreview.setMouseTransparent(true);
+            resizePreview.setOpacity(0.45);
+            canvasPane.getChildren().add(firstHandleIndex(), resizePreview);
+        }
+        resizePreview.getChildren().clear();
+        if (element instanceof DiagramNode node) {
+            DiagramNode ghost = new DiagramNode(node.getType(), newPos);
+            ghost.setTexts(node.getTexts());
+            ghost.setTextStyle(node.isBold(), node.isItalic());
+            ghost.setSize(newSize);
+            for (Shape s : ghost.getShape()) {
+                Node rendered = s.render(ghost.getPosition());
+                if (rendered != null) {
+                    resizePreview.getChildren().add(rendered);
+                }
+            }
+        } else {
+            Rectangle rect = new Rectangle(newPos.getX(), newPos.getY(), newSize.getX(), newSize.getY());
+            rect.setFill(Color.rgb(47, 127, 209, 0.25));
+            rect.setStroke(Color.DODGERBLUE);
+            rect.setStrokeWidth(1.5 / Math.max(0.05, zoom));
+            resizePreview.getChildren().add(rect);
+        }
+    }
+
+    private void removeResizePreview() {
+        if (resizePreview != null) {
+            if (canvasPane != null) {
+                canvasPane.getChildren().remove(resizePreview);
+            }
+            resizePreview = null;
+        }
     }
 
     private void removeSelection() {
@@ -1389,6 +1563,7 @@ public class CanvasView {
             selectedTo = null;
             pointHandles.clear();
             multiOutlines.clear();
+            selectionBadges.clear();
             return;
         }
         if (selectionRect != null) {
@@ -1407,6 +1582,8 @@ public class CanvasView {
         pointHandles.clear();
         canvasPane.getChildren().removeAll(multiOutlines.values());
         multiOutlines.clear();
+        canvasPane.getChildren().removeAll(selectionBadges.values());
+        selectionBadges.clear();
     }
 
     // ------------------------------------------------------------------ вспомогательное
