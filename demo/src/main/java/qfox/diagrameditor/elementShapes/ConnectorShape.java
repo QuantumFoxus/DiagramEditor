@@ -101,6 +101,29 @@ public class ConnectorShape implements Shape {
         this.highlighted = highlighted;
     }
 
+    /**
+     * Перекрашивает уже нарисованную линию при выделении и снятии выделения —
+     * без пересоздания узлов, чтобы подписи и маркеры не теряли связь с холстом.
+     */
+    public static void paintHighlight(Node node, boolean highlighted) {
+        if (node instanceof Group group) {
+            Color from = highlighted ? Color.BLACK : HIGHLIGHT;
+            Color to = highlighted ? HIGHLIGHT : Color.BLACK;
+            for (Node child : group.getChildren()) {
+                if (child instanceof javafx.scene.shape.Shape shape) {
+                    if (from.equals(shape.getStroke())) {
+                        shape.setStroke(to);
+                    }
+                    if (from.equals(shape.getFill())) {
+                        shape.setFill(to);
+                    }
+                } else {
+                    paintHighlight(child, highlighted);
+                }
+            }
+        }
+    }
+
     private static void recolor(Group group, Color color) {
         for (Node node : group.getChildren()) {
             if (node instanceof javafx.scene.shape.Shape shape) {

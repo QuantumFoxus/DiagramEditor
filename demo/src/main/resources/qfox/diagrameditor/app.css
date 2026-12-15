@@ -23,6 +23,7 @@
     -fx-palette-hover: #dbe8f7;
     -fx-palette-active: #ffd778;
     -fx-palette-active-text: #2a1c00;
+    -fx-palette-icon-border: #c9d5e3;
     -fx-hint-bg: #ffffffd9;
     -fx-canvas-host: #dce1e7;
     -fx-sheet-bg: #ffffff;
@@ -47,6 +48,7 @@
     -fx-palette-hover: #344356;
     -fx-palette-active: #d99b26;
     -fx-palette-active-text: #1d1500;
+    -fx-palette-icon-border: #526074;
     -fx-hint-bg: #222a34e0;
     -fx-canvas-host: #11151b;
     -fx-sheet-bg: #ffffff;
@@ -139,8 +141,16 @@
     -fx-background-color: transparent;
     -fx-background-radius: 6;
     -fx-text-fill: -fx-chrome-text;
-    -fx-padding: 4 10 4 8;
+    -fx-padding: 3 10 3 6;
     -fx-cursor: hand;
+}
+
+.palette-icon {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 5;
+    -fx-border-color: -fx-palette-icon-border;
+    -fx-border-radius: 5;
+    -fx-border-width: 1;
 }
 
 .palette-button:hover {

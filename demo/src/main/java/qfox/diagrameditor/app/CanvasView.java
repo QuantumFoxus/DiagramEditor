@@ -732,12 +732,13 @@ public class CanvasView {
     public void select(DiagramElement element) {
         DiagramElement previous = selectedElement;
         this.selectedElement = element;
-        // выбранная связь рисуется цветом выделения, прежняя выбранная — снова обычным
+        // выбранная связь рисуется цветом выделения, прежняя выбранная — снова обычным;
+        // узлы не пересоздаются, иначе перетаскиваемая подпись связи «отрывается» от холста
         if (previous instanceof DiagramConnector old && old != element && elementNodes.containsKey(old)) {
-            redrawConnector(old);
+            setConnectorHighlight(old, false);
         }
         if (element instanceof DiagramConnector dc && elementNodes.containsKey(dc)) {
-            redrawConnector(dc);
+            setConnectorHighlight(dc, true);
         }
         updateSelection();
         if (listener != null) {
@@ -750,11 +751,24 @@ public class CanvasView {
         selectedElement = null;
         draggedElement = null;
         if (previous instanceof DiagramConnector old && elementNodes.containsKey(old)) {
-            redrawConnector(old);
+            setConnectorHighlight(old, false);
         }
         removeSelection();
         if (listener != null) {
             listener.onElementUnselected();
+        }
+    }
+
+    /** Перекрашивает линию выбранной/освобождённой связи, не трогая её подписи и маркеры. */
+    private void setConnectorHighlight(DiagramConnector dc, boolean highlighted) {
+        List<Node> nodes = elementNodes.get(dc);
+        if (nodes == null) {
+            return;
+        }
+        for (Node node : nodes) {
+            if (!linkLabels.contains(node)) {
+                ConnectorShape.paintHighlight(node, highlighted);
+            }
         }
     }
 

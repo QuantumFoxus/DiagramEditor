@@ -845,6 +845,8 @@ public class MainController implements CanvasListener {
         button.setMaxWidth(Double.MAX_VALUE);
         button.setMnemonicParsing(false);
         button.setAlignment(Pos.CENTER_LEFT);
+        button.setGraphicTextGap(8);
+        button.setGraphic(PaletteIcons.forType(type));
         button.getStyleClass().add("palette-button");
         Tooltip tooltip = new Tooltip(NotationShapes.descriptionOf(type));
         tooltip.setPrefWidth(300);
