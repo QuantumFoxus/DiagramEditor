@@ -16,6 +16,7 @@ import qfox.diagrameditor.elementShapes.ShapesFactory;
 import qfox.diagrameditor.elementShapes.TextMetrics;
 import qfox.diagrameditor.elementShapes.TextShape;
 import qfox.diagrameditor.elements.ConnectorState;
+import qfox.diagrameditor.elements.ConnectorTrunks;
 import qfox.diagrameditor.elements.DiagramConnector;
 import qfox.diagrameditor.elements.DiagramElement;
 import qfox.diagrameditor.elements.DiagramNode;
@@ -248,11 +249,12 @@ public class MainController implements CanvasListener {
     public Memento importFile(File file) throws IOException {
         Memento memento = DiagramImport.read(file.toPath());
         controller.importDiagram(memento);
+        ConnectorTrunks.harmonize(controller.getModel());
         view.unselect();
         applyDiagramFont();
         updateCanvas();
         showDiagram();
-        return memento;
+        return controller.getModel().createMemento();
     }
 
     @FXML
@@ -383,6 +385,7 @@ public class MainController implements CanvasListener {
     /** Открывает файл диаграммы: новый формат (JSON) или файл первой версии (двоичная сериализация). */
     public void openFile(File file) {
         controller.loadFromFile(file);
+        ConnectorTrunks.harmonize(controller.getModel());
         view.unselect();
         applyDiagramFont();
         updateCanvas();

@@ -23,6 +23,7 @@ import qfox.diagrameditor.elementShapes.Shape;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
 import qfox.diagrameditor.elementShapes.TextMetrics;
 import qfox.diagrameditor.elementShapes.TextShape;
+import qfox.diagrameditor.elements.ConnectorTrunks;
 import qfox.diagrameditor.elements.Diagram;
 import qfox.diagrameditor.elements.DiagramConnector;
 import qfox.diagrameditor.elements.DiagramElement;
@@ -130,6 +131,7 @@ public final class DiagramArrange {
         // 4. якоря на сторонах, маршруты, подписи
         computeAnchors(nodes, connectors);
         computeRoutes(nodes, connectors);
+        ConnectorTrunks.harmonize(diagram);
         declutterLabels(nodes, connectors);
         diagram.setOrigin(null);        // раскладка больше не исходная: требования проверяются строго
     }
