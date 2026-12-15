@@ -176,6 +176,10 @@
     -fx-background-color: transparent;
 }
 
+.properties-pane .label {
+    -fx-font-size: 12px;
+}
+
 /* ------------------------------------------------------------------ кнопки действий */
 .action-button {
     -fx-background-radius: 7;

@@ -634,6 +634,45 @@ public class MainController implements CanvasListener {
         initActionTooltips();
         showPropertiesPlaceholder();
 
+        // перетаскивание файла в окно: .dia открывается, схемы импорта — импортируются
+        MainPane.setOnDragOver(ev -> {
+            if (ev.getDragboard().hasFiles()) {
+                ev.acceptTransferModes(javafx.scene.input.TransferMode.COPY);
+            }
+            ev.consume();
+        });
+        MainPane.setOnDragDropped(ev -> {
+            boolean done = false;
+            if (ev.getDragboard().hasFiles() && !ev.getDragboard().getFiles().isEmpty()) {
+                File file = ev.getDragboard().getFiles().get(0);
+                String lower = file.getName().toLowerCase();
+                try {
+                    if (lower.endsWith(".dia")) {
+                        if (confirmDiscard("Загрузить диаграмму", "Загрузить диаграмму?")) {
+                            openFile(file);
+                            done = true;
+                        }
+                    } else if (lower.endsWith(".drawio") || lower.endsWith(".xml") || lower.endsWith(".json")
+                            || lower.endsWith(".mmd") || lower.endsWith(".md") || lower.endsWith(".txt")) {
+                        if (confirmDiscard("Импорт схемы", "Импортировать схему?")) {
+                            Memento memento = importFile(file);
+                            List<Memento.ElementData> elements = memento.getElementsData();
+                            long nodes = elements.stream().filter(el -> ShapesFactory.isNodeType(el.type)).count();
+                            showHint("Схема импортирована: узлов — " + nodes + ", связей — " + (elements.size() - nodes)
+                                    + ". Теперь её можно править и сохранить как .dia.");
+                            done = true;
+                        }
+                    } else {
+                        showHint("Файл не поддерживается: перетащите .dia, .drawio, .json или .mmd.");
+                    }
+                } catch (Exception ex) {
+                    showHint("Не удалось открыть файл: " + (ex.getMessage() == null ? ex.toString() : ex.getMessage()));
+                }
+            }
+            ev.setDropCompleted(done);
+            ev.consume();
+        });
+
         canvasPane.setOnMouseClicked(event -> {
             if (addMode) {
                 if (ShapesFactory.isConnectorType(selectedType)) {
@@ -943,6 +982,18 @@ public class MainController implements CanvasListener {
         }
     }
 
+    /** Заголовок окна: имя открытой схемы, если оно задано. */
+    private void updateWindowTitle() {
+        if (MainPane == null || MainPane.getScene() == null) {
+            return;
+        }
+        if (MainPane.getScene().getWindow() instanceof javafx.stage.Stage stage) {
+            String name = controller.getModel().getName();
+            boolean unnamed = name == null || name.isBlank() || name.equals("unnamed") || name.equals("unnammed");
+            stage.setTitle(unnamed ? "Demo Diagram Editor" : "Demo Diagram Editor — " + name);
+        }
+    }
+
     /** Заглушка панели параметров, когда ни один элемент не выбран: подсказка и состав схемы. */
     private void showPropertiesPlaceholder() {
         int nodes = 0, links = 0;
@@ -1090,6 +1141,7 @@ public class MainController implements CanvasListener {
 
     private void updateCanvas() {
         view.render(canvasPane, controller.getModel().getElements());
+        updateWindowTitle();
         if (undoButton != null) {
             undoButton.setDisable(controller.isUndoEmpty());
         }
