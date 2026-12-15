@@ -256,8 +256,22 @@ public class MainController implements CanvasListener {
             hintLabel.setText("Холст пуст: упорядочивать нечего.");
             return;
         }
-        List<Issue> issues = arrangeCurrent();
-        hintLabel.setText("Схема упорядочена. " + DiagramCheck.summary(issues));
+        try {
+            List<Issue> issues = arrangeCurrent();
+            hintLabel.setText("Схема упорядочена. " + DiagramCheck.summary(issues));
+        } catch (Throwable error) {
+            // сбой упорядочивания не должен закрывать редактор: показываем причину в строке подсказки
+            error.printStackTrace();
+            try {
+                view.unselect();
+                updateCanvas();
+            } catch (Throwable ignored) {
+                // схема уже возвращена к исходному виду
+            }
+            String message = error.getMessage();
+            hintLabel.setText("Не удалось упорядочить схему: " + error.getClass().getSimpleName()
+                    + (message == null || message.isBlank() ? "" : " — " + message));
+        }
     }
 
     /** Текущая модель диаграммы (для проверок и пакетных режимов). */

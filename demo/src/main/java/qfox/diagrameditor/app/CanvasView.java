@@ -568,7 +568,7 @@ public class CanvasView {
         return handle;
     }
 
-    /** Маркер промежуточной точки: перетаскивается мышью, двойной щелчок убирает точку. */
+    /** Маркер промежуточной точки: перетаскивается мышью, двойной щелчок или правая кнопка убирает точку. */
     private Circle pointHandle(DiagramConnector dc, int index) {
         Point2D at = dc.getPoints().get(index);
         Circle handle = new Circle(at.getX(), at.getY(), 5, Color.DODGERBLUE);
@@ -576,7 +576,9 @@ public class CanvasView {
         handle.setStrokeWidth(1.5);
 
         handle.setOnMouseClicked(e -> {
-            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && index < dc.getPoints().size()) {
+            boolean remove = (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2)
+                    || e.getButton() == MouseButton.SECONDARY;
+            if (remove && index < dc.getPoints().size()) {
                 ConnectorState before = dc.saveState();
                 dc.removePoint(index);
                 if (listener != null) {
@@ -588,6 +590,7 @@ public class CanvasView {
 
         handle.setOnMousePressed(e -> {
             if (e.getButton() != MouseButton.PRIMARY) {
+                e.consume();                // правая кнопка по точке — удаление точки, событие дальше не идёт
                 return;
             }
             beginEdit(dc, Edit.POINT, index);
