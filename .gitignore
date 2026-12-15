@@ -1,3 +1,4 @@
 demo/target/
 .idea
 .vscode
+demo/src/main/java/qfox/diagrameditor/app/oracleJdk-27/

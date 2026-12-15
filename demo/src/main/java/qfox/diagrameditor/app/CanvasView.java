@@ -1,41 +1,72 @@
 package qfox.diagrameditor.app;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
 
+import qfox.diagrameditor.elementShapes.ConnectorShape;
+import qfox.diagrameditor.elementShapes.LinkTextShape;
 import qfox.diagrameditor.elementShapes.Shape;
-import qfox.diagrameditor.elementShapes.TextShape;
+import qfox.diagrameditor.elementShapes.ShapesFactory;
+import qfox.diagrameditor.elements.ConnectorState;
 import qfox.diagrameditor.elements.DiagramConnector;
 import qfox.diagrameditor.elements.DiagramElement;
 import qfox.diagrameditor.elements.DiagramNode;
 import javafx.geometry.Point2D;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
-import javafx.scene.shape.Polygon;
+import javafx.scene.shape.Polyline;
 import javafx.scene.shape.Rectangle;
+import javafx.scene.shape.StrokeLineCap;
+import javafx.scene.shape.StrokeLineJoin;
 
 public class CanvasView {
+
+    private static final double SELECTION_POLYGON_OFFSET = 10;
+    private static final double SNAP_DISTANCE = 8;       // на таком расстоянии конец связи «прилипает» к узлу
+
+    /** Что редактируется перетаскиванием маркера. */
+    private enum Edit { NONE, END_FROM, END_TO, POINT, LABEL }
 
     private DiagramElement selectedElement;
     private javafx.scene.shape.Shape selectionRect;
     private Circle selectedFrom;
     private Circle selectedTo;
+    private final List<Circle> pointHandles = new ArrayList<>();
     private DiagramElement draggedElement;
     private final Map<DiagramElement, List<Node>> elementNodes = new HashMap<>();
+    private final Set<Node> linkLabels = Collections.newSetFromMap(new IdentityHashMap<>());   // подписи связей: рисуются над узлами
     private Pane canvasPane;
+    private List<DiagramElement> elements = List.of();
 
+    private Point2D dragOrigin;          // положение узла до перетаскивания
+    private double dragTranslateX;       // накопленный сдвиг узла при перетаскивании
+    private double dragTranslateY;
     private double dragStartX;
     private double dragStartY;
     private double gridSize = 0;
 
     private CanvasListener listener;
+    private Supplier<String> linkTool;   // тип связи, которую нужно провести мышью; null — инструмент не активен
 
-    private double SELECTION_POLYGON_OFFSET = 10;
+    private DiagramConnector pendingLink;                  // связь, которую проводят мышью
+    private Point2D linkStart;                             // точка холста, где связь начата
+    private final List<Node> pendingLinkNodes = new ArrayList<>();
+
+    private Edit edit = Edit.NONE;
+    private DiagramConnector editedConnector;
+    private ConnectorState editBefore;                     // состояние связи до редактирования (для отмены)
+    private int editIndex;                                 // номер промежуточной точки или подписи
 
     public CanvasView() {
     }
@@ -44,88 +75,313 @@ public class CanvasView {
         this.listener = listener;
     }
 
+    /** Пока поставщик возвращает тип связи, нажатие на холсте начинает проводить новую связь. */
+    public void setLinkTool(Supplier<String> linkTool) {
+        this.linkTool = linkTool;
+    }
+
+    // ------------------------------------------------------------------ отрисовка
+
     public void render(Pane pane, List<DiagramElement> elements) {
-        this.canvasPane = pane;
+        if (canvasPane != pane) {
+            attach(pane);
+        }
+        this.elements = elements;
         canvasPane.getChildren().clear();
         elementNodes.clear();
+        linkLabels.clear();
+        pendingLinkNodes.clear();
         drawGrid();
 
+        List<DiagramConnector> connectors = new ArrayList<>();
         for (DiagramElement element : elements) {
-            if (element instanceof DiagramConnector) {
-                renderElement(element);
+            if (element instanceof DiagramConnector dc) {
+                dc.invalidate();                // положение узлов могло измениться
+                connectors.add(dc);
             }
         }
 
+        Map<DiagramConnector, List<Point2D>> hops = computeHops(connectors);
+        for (DiagramConnector dc : connectors) {
+            addNodes(dc, buildConnectorNodes(dc, hops.getOrDefault(dc, List.of())), canvasPane.getChildren().size());
+        }
         for (DiagramElement element : elements) {
             if (!(element instanceof DiagramConnector)) {
-                renderElement(element);
+                renderNode(element);
             }
+        }
+        for (DiagramConnector dc : connectors) {
+            raiseLabels(elementNodes.get(dc));
+        }
+        if (pendingLink != null) {
+            drawPendingLink();
         }
 
         updateSelection();
     }
 
-    private void renderElement(DiagramElement element) {
-        Shape[] shapes = element.getShape();
-        List<Node> nodes = new ArrayList<>();
-        boolean isPolygon = false;
+    private void attach(Pane pane) {
+        canvasPane = pane;
 
-        if (element instanceof DiagramConnector dc) {
-            isPolygon = true;
-            List<Point2D> points = getPointsAroundLine(
-                    dc.getPosition(),
-                    dc.getPosition().add(dc.getSize()),
-                    SELECTION_POLYGON_OFFSET
-            );
-
-            Polygon p = new Polygon(
-                    points.get(0).getX(), points.get(0).getY(),
-                    points.get(1).getX(), points.get(1).getY(),
-                    points.get(2).getX(), points.get(2).getY(),
-                    points.get(3).getX(), points.get(3).getY()
-            );
-            p.setFill(Color.TRANSPARENT);
-            p.setStroke(Color.TRANSPARENT);
-
-            canvasPane.getChildren().add(p);
-            nodes.add(p);
-            setSelectableShape(element, p);
-        }
-
-        for (Shape s : shapes) {
-            Node node = s.render(element.getPosition());
-
-            if (s instanceof TextShape ts && element instanceof DiagramConnector) {
-                double angle = Math.toDegrees(
-                        Math.atan2(element.getSize().getY(), element.getSize().getX())
-                );
-                if (angle > 90) {
-                    angle -= 180;
-                }
-                if (angle < -90) {
-                    angle += 180;
-                }
-
-                node = ts.render(element.getPosition(), angle);
+        // проведение связи: нажать в начале (на узле или на холсте) и отпустить в конце
+        canvasPane.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
+            String type = linkTool == null ? null : linkTool.get();
+            if (e.getButton() == MouseButton.PRIMARY && type != null && ShapesFactory.isConnectorType(type)) {
+                beginLink(e, type);
+                e.consume();
             }
+        });
+        canvasPane.addEventFilter(MouseEvent.MOUSE_DRAGGED, e -> {
+            if (pendingLink != null) {
+                updateLink(e);
+                e.consume();
+            }
+        });
+        canvasPane.addEventFilter(MouseEvent.MOUSE_RELEASED, e -> {
+            if (pendingLink != null) {
+                finishLink(e);
+                e.consume();
+            }
+        });
+    }
 
-            node.setPickOnBounds(!isPolygon);
+    private void renderNode(DiagramElement element) {
+        ArrayList<Node> nodes = new ArrayList<>();
+        for (Shape s : element.getShape()) {
+            Node node = s.render(element.getPosition());
+            node.setPickOnBounds(false);
             canvasPane.getChildren().add(node);
             nodes.add(node);
-            setSelectableShape(element, node);
+            makeInteractive(node, element);
         }
-
         elementNodes.put(element, nodes);
     }
 
-    private void setSelectableShape(DiagramElement element, Node node) {
-        DiagramElement el = element;
+    /** Узлы одной связи: невидимая полоса для выбора щелчком, линия с наконечниками и подписи. */
+    private List<Node> buildConnectorNodes(DiagramConnector dc, List<Point2D> hops) {
+        dc.setHops(hops);                   // основная подпись не должна закрывать «мостики»
+        ArrayList<Node> nodes = new ArrayList<>();
+        List<Point2D> pts = dc.route();
+
+        Polyline hit = new Polyline(coords(pts));
+        hit.setStroke(Color.TRANSPARENT);
+        hit.setStrokeWidth(14);
+        hit.setStrokeLineJoin(StrokeLineJoin.ROUND);
+        hit.setPickOnBounds(false);
+        hit.setUserData(dc);
+        hit.setOnMouseClicked(e -> {
+            if (e.getButton() != MouseButton.PRIMARY) {
+                return;
+            }
+            if (e.getClickCount() == 2) {
+                // двойной щелчок по линии ставит точку излома — на самой линии, форма линии не меняется
+                ConnectorState before = dc.saveState();
+                dc.insertPointAt(canvasPoint(e));
+                if (listener != null) {
+                    listener.onConnectorEdited(dc, before);
+                }
+            } else {
+                select(dc);
+            }
+            e.consume();
+        });
+        nodes.add(hit);
+
+        for (Shape s : dc.getShape()) {
+            if (s instanceof ConnectorShape cs) {
+                cs.setHops(hops);
+                cs.setHighlighted(dc == selectedElement);
+            }
+            Node node = s.render(dc.getPosition());
+            if (node == null) {
+                continue;
+            }
+            node.setPickOnBounds(false);
+            nodes.add(node);
+            if (s instanceof LinkTextShape ts) {
+                linkLabels.add(node);
+                makeLabelDraggable(node, dc, ts.getIndex());
+            }
+        }
+        return nodes;
+    }
+
+    private void addNodes(DiagramConnector dc, List<Node> nodes, int index) {
+        canvasPane.getChildren().addAll(index, nodes);
+        elementNodes.put(dc, nodes);        // иначе при перетаскивании старая линия не будет снята с холста
+    }
+
+    /** Перерисовывает одну связь на прежнем месте (под узлами) — при перетаскивании узла или маркера. */
+    private void redrawConnector(DiagramConnector dc) {
+        List<Node> old = elementNodes.get(dc);
+        if (old != null) {
+            canvasPane.getChildren().removeAll(old);
+            linkLabels.removeAll(old);
+        }
+        // «мостики» пересчитываются: при переносе узлов и концов пересечения с другими связями меняются
+        List<DiagramConnector> all = new ArrayList<>();
+        for (DiagramElement element : elements) {
+            if (element instanceof DiagramConnector other) {
+                all.add(other);
+            }
+        }
+        List<Node> nodes = buildConnectorNodes(dc, computeHops(all).getOrDefault(dc, List.of()));
+        int index = firstNodeIndex();
+        for (Node node : nodes) {
+            canvasPane.getChildren().add(index++, node);
+        }
+        raiseLabels(nodes);
+        elementNodes.put(dc, nodes);
+    }
+
+    /** Подписи связи — над узлами диаграммы (но под маркерами выделения): занесённая на фигуру подпись остаётся читаемой. */
+    private void raiseLabels(List<Node> nodes) {
+        for (Node node : nodes) {
+            if (linkLabels.contains(node)) {
+                canvasPane.getChildren().remove(node);
+                canvasPane.getChildren().add(firstHandleIndex(), node);
+            }
+        }
+    }
+
+    /** Индекс, начиная с которого в холсте идут маркеры выделения. */
+    private int firstHandleIndex() {
+        List<Node> children = canvasPane.getChildren();
+        for (int i = 0; i < children.size(); i++) {
+            if (isHandle(children.get(i))) {
+                return i;
+            }
+        }
+        return children.size();
+    }
+
+    private boolean isHandle(Node node) {
+        return node == selectionRect || node == selectedFrom || node == selectedTo || pointHandles.contains(node);
+    }
+
+    /** Индекс, начиная с которого в холсте идут узлы и маркеры выделения: связи вставляются перед ними. */
+    private int firstNodeIndex() {
+        List<Node> children = canvasPane.getChildren();
+        for (int i = 0; i < children.size(); i++) {
+            Object data = children.get(i).getUserData();
+            if (data instanceof DiagramElement && !(data instanceof DiagramConnector)) {
+                return i;                         // узел диаграммы
+            }
+            if (!(data instanceof DiagramElement) && !"grid".equals(data)) {
+                return i;                         // маркер выделения
+            }
+        }
+        return children.size();
+    }
+
+    /** «Мостики»: места, где горизонтальный участок одной связи пересекает вертикальный участок другой. */
+    private Map<DiagramConnector, List<Point2D>> computeHops(List<DiagramConnector> connectors) {
+        record Segment(DiagramConnector owner, boolean horizontal, double fixed, double min, double max) {
+        }
+        ArrayList<Segment> horizontal = new ArrayList<>();
+        ArrayList<Segment> vertical = new ArrayList<>();
+        for (DiagramConnector dc : connectors) {
+            List<Point2D> pts = dc.route();
+            for (int i = 1; i < pts.size(); i++) {
+                Point2D a = pts.get(i - 1), b = pts.get(i);
+                if (Math.abs(a.getY() - b.getY()) < 0.5 && Math.abs(a.getX() - b.getX()) > 1) {
+                    horizontal.add(new Segment(dc, true, a.getY(), Math.min(a.getX(), b.getX()), Math.max(a.getX(), b.getX())));
+                } else if (Math.abs(a.getX() - b.getX()) < 0.5 && Math.abs(a.getY() - b.getY()) > 1) {
+                    vertical.add(new Segment(dc, false, a.getX(), Math.min(a.getY(), b.getY()), Math.max(a.getY(), b.getY())));
+                }
+            }
+        }
+
+        Map<DiagramConnector, List<Point2D>> hops = new HashMap<>();
+        double margin = ConnectorShape.HOP + 3;
+        for (Segment h : horizontal) {
+            for (Segment v : vertical) {
+                if (h.owner == v.owner) {
+                    continue;
+                }
+                // точка пересечения должна отстоять от концов обоих участков: стыки линий мостиком не отмечаются
+                if (v.fixed > h.min + margin && v.fixed < h.max - margin && h.fixed > v.min + margin && h.fixed < v.max - margin) {
+                    hops.computeIfAbsent(h.owner, k -> new ArrayList<>()).add(new Point2D(v.fixed, h.fixed));
+                }
+            }
+        }
+        return hops;
+    }
+
+    // ------------------------------------------------------------------ проведение связи мышью
+
+    private void beginLink(MouseEvent e, String type) {
+        Point2D p = canvasPoint(e);
+        linkStart = p;
+        pendingLink = new DiagramConnector(type, p, p);
+        DiagramNode node = findNodeNear(e.getSceneX(), e.getSceneY(), null);
+        if (node != null) {
+            pendingLink.attachFrom(node, node.anchorFor(p, null));
+        }
+        drawPendingLink();
+    }
+
+    private void updateLink(MouseEvent e) {
+        Point2D p = canvasPoint(e);
+        if (pendingLink.getFromElement() instanceof DiagramNode from) {
+            // сторона узла-источника выбирается заново: теперь видно, где окажется конец
+            pendingLink.attachFrom(from, from.anchorFor(linkStart, p));
+        }
+        DiagramNode node = findNodeNear(e.getSceneX(), e.getSceneY(), pendingLink);
+        if (node != null && node != pendingLink.getFromElement()) {
+            pendingLink.attachTo(node, node.anchorFor(p, pendingLink.startPoint()));
+        } else {
+            pendingLink.detachTo(snap(p, gridSize));
+        }
+        drawPendingLink();
+    }
+
+    private void finishLink(MouseEvent e) {
+        DiagramConnector link = pendingLink;
+        pendingLink = null;
+        if (link.getFromElement() == null && link.getToElement() == null && link.startPoint().distance(link.endPoint()) < 1) {
+            // щелчок без протягивания: короткая связь вправо от точки щелчка, концы можно расставить маркерами
+            link.detachTo(link.startPoint().add(100, 0));
+        }
+        if (listener != null) {
+            listener.onLinkCreated(link);
+        }
+    }
+
+    /** Прерывает проведение связи (Esc или смена инструмента). */
+    public void cancelLink() {
+        pendingLink = null;
+        if (canvasPane == null) {
+            return;
+        }
+        canvasPane.getChildren().removeAll(pendingLinkNodes);
+        pendingLinkNodes.clear();
+    }
+
+    private void drawPendingLink() {
+        canvasPane.getChildren().removeAll(pendingLinkNodes);
+        pendingLinkNodes.clear();
+        pendingLinkNodes.addAll(buildConnectorNodes(pendingLink, List.of()));
+        canvasPane.getChildren().addAll(pendingLinkNodes);
+    }
+
+    private Point2D canvasPoint(MouseEvent e) {
+        return canvasPane.sceneToLocal(e.getSceneX(), e.getSceneY());
+    }
+
+    // ------------------------------------------------------------------ работа мышью с узлами
+
+    private void makeInteractive(Node node, DiagramElement element) {
+        node.setUserData(element);
 
         node.setOnMouseClicked(e -> {
             if (e.getButton() != MouseButton.PRIMARY) {
                 return;
             }
-            select(el);
+            select(element);
+            if (e.getClickCount() == 2 && listener != null) {
+                listener.onElementDoubleClicked(element);
+            }
             e.consume();
         });
 
@@ -133,61 +389,355 @@ public class CanvasView {
             if (e.getButton() != MouseButton.PRIMARY) {
                 return;
             }
-            draggedElement = el;
+            dragStartX = e.getSceneX();
+            dragStartY = e.getSceneY();
+            if (element instanceof DiagramNode) {
+                select(element);
+                draggedElement = element;
+                dragOrigin = element.getPosition();
+                dragTranslateX = 0;
+                dragTranslateY = 0;
+            }
+            e.consume();
+        });
+
+        node.setOnMouseDragged(e -> {
+            if (draggedElement != element) {
+                return;
+            }
+            Point2D d = dragDelta(e);
+            moveNodeView(element, d.getX(), d.getY());
+            e.consume();
+        });
+
+        node.setOnMouseReleased(e -> {
+            if (draggedElement != element) {
+                return;
+            }
+            draggedElement = null;
+            finishNodeMove(element);
+            e.consume();
+        });
+    }
+
+    /** Сдвиг мыши в координатах холста (с учётом масштаба). */
+    private Point2D dragDelta(MouseEvent e) {
+        Point2D start = canvasPane.sceneToLocal(dragStartX, dragStartY);
+        Point2D current = canvasPane.sceneToLocal(e.getSceneX(), e.getSceneY());
+        dragStartX = e.getSceneX();
+        dragStartY = e.getSceneY();
+        return current.subtract(start);
+    }
+
+    /** Сдвигает узел на экране вместе со связями, не перерисовывая всю диаграмму. */
+    private void moveNodeView(DiagramElement element, double dx, double dy) {
+        Point2D size = element.getSize();
+        double canvasWidth = canvasPane.getWidth();
+        double canvasHeight = canvasPane.getHeight();
+
+        double tx = dragTranslateX + dx;
+        double ty = dragTranslateY + dy;
+        double ox = dragOrigin.getX();
+        double oy = dragOrigin.getY();
+
+        if (ox + tx < 0) {
+            tx = -ox;
+        } else if (ox + tx + size.getX() > canvasWidth) {
+            tx = canvasWidth - size.getX() - ox;
+        }
+        if (oy + ty < 0) {
+            ty = -oy;
+        } else if (oy + ty + size.getY() > canvasHeight) {
+            ty = canvasHeight - size.getY() - oy;
+        }
+        dragTranslateX = tx;
+        dragTranslateY = ty;
+
+        List<Node> nodes = elementNodes.get(element);
+        if (nodes != null) {
+            for (Node node : nodes) {
+                node.setTranslateX(tx);
+                node.setTranslateY(ty);
+            }
+        }
+        if (selectionRect != null) {
+            selectionRect.setTranslateX(tx);
+            selectionRect.setTranslateY(ty);
+            selectedFrom.setTranslateX(tx);
+            selectedFrom.setTranslateY(ty);
+            selectedTo.setTranslateX(tx);
+            selectedTo.setTranslateY(ty);
+        }
+
+        // модель сдвигается сразу, чтобы связи следовали за узлом; при отпускании положение зафиксирует команда
+        element.setPosition(dragOrigin.add(tx, ty));
+        if (element instanceof DiagramNode node) {
+            for (DiagramElement connected : new ArrayList<>(node.getConnectedElements())) {
+                if (connected instanceof DiagramConnector dc) {
+                    redrawConnector(dc);
+                }
+            }
+        }
+    }
+
+    private void finishNodeMove(DiagramElement element) {
+        Point2D origin = dragOrigin;
+        element.setPosition(origin);        // команда запомнит исходное положение для отмены
+        if (dragTranslateX == 0 && dragTranslateY == 0) {
+            return;
+        }
+        Point2D newPos = snap(origin.add(dragTranslateX, dragTranslateY), gridSize);
+        dragTranslateX = 0;
+        dragTranslateY = 0;
+        if (listener != null) {
+            listener.onElementMoveFinished(element, newPos);
+        }
+    }
+
+    // ------------------------------------------------------------------ работа мышью со связями
+
+    private void beginEdit(DiagramConnector dc, Edit what, int index) {
+        edit = what;
+        editedConnector = dc;
+        editIndex = index;
+        editBefore = dc.saveState();
+    }
+
+    private void endEdit(DiagramConnector dc) {
+        ConnectorState before = editBefore;
+        edit = Edit.NONE;
+        editedConnector = null;
+        editBefore = null;
+        if (listener != null) {
+            listener.onConnectorEdited(dc, before);
+        }
+    }
+
+    private boolean editing(DiagramConnector dc, Edit what) {
+        return editedConnector == dc && edit == what;
+    }
+
+    /** Маркер конца связи: перетаскиванием конец переносится и привязывается к узлу. */
+    private Circle endHandle(DiagramConnector dc, boolean from) {
+        Point2D at = from ? dc.startPoint() : dc.endPoint();
+        Circle handle = new Circle(at.getX(), at.getY(), 6, Color.WHITE);
+        handle.setStroke(Color.DODGERBLUE);
+        handle.setStrokeWidth(2);
+
+        handle.setOnMousePressed(e -> {
+            if (e.getButton() != MouseButton.PRIMARY) {
+                return;
+            }
+            beginEdit(dc, from ? Edit.END_FROM : Edit.END_TO, -1);
+            dragStartX = e.getSceneX();
+            dragStartY = e.getSceneY();
+            e.consume();
+        });
+
+        handle.setOnMouseDragged(e -> {
+            if (!editing(dc, from ? Edit.END_FROM : Edit.END_TO)) {
+                return;
+            }
+            Point2D p = canvasPoint(e);
+            DiagramNode node = findNodeNear(e.getSceneX(), e.getSceneY(), dc);
+            if (from) {
+                if (node != null && node != dc.getToElement()) {
+                    dc.attachFrom(node, node.anchorFor(p, dc.endPoint()));
+                } else {
+                    dc.detachFrom(snap(p, gridSize));
+                }
+            } else {
+                if (node != null && node != dc.getFromElement()) {
+                    dc.attachTo(node, node.anchorFor(p, dc.startPoint()));
+                } else {
+                    dc.detachTo(snap(p, gridSize));
+                }
+            }
+            redrawConnector(dc);
+            refreshConnectorSelection(dc);
+            e.consume();
+        });
+
+        handle.setOnMouseReleased(e -> {
+            if (editing(dc, from ? Edit.END_FROM : Edit.END_TO)) {
+                endEdit(dc);
+            }
+            e.consume();
+        });
+        return handle;
+    }
+
+    /** Маркер промежуточной точки: перетаскивается мышью, двойной щелчок убирает точку. */
+    private Circle pointHandle(DiagramConnector dc, int index) {
+        Point2D at = dc.getPoints().get(index);
+        Circle handle = new Circle(at.getX(), at.getY(), 5, Color.DODGERBLUE);
+        handle.setStroke(Color.WHITE);
+        handle.setStrokeWidth(1.5);
+
+        handle.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2 && index < dc.getPoints().size()) {
+                ConnectorState before = dc.saveState();
+                dc.removePoint(index);
+                if (listener != null) {
+                    listener.onConnectorEdited(dc, before);
+                }
+            }
+            e.consume();
+        });
+
+        handle.setOnMousePressed(e -> {
+            if (e.getButton() != MouseButton.PRIMARY) {
+                return;
+            }
+            beginEdit(dc, Edit.POINT, index);
+            dragStartX = e.getSceneX();
+            dragStartY = e.getSceneY();
+            e.consume();
+        });
+
+        handle.setOnMouseDragged(e -> {
+            if (!editing(dc, Edit.POINT) || editIndex != index) {
+                return;
+            }
+            dc.setPoint(index, snap(canvasPoint(e), gridSize));
+            redrawConnector(dc);
+            refreshConnectorSelection(dc);
+            e.consume();
+        });
+
+        handle.setOnMouseReleased(e -> {
+            if (editing(dc, Edit.POINT) && editIndex == index) {
+                endEdit(dc);
+            }
+            e.consume();
+        });
+        return handle;
+    }
+
+    /** Подпись связи перетаскивается мышью; её сдвиг запоминается относительно автоматического положения. */
+    private void makeLabelDraggable(Node node, DiagramConnector dc, int index) {
+        node.setUserData(dc);
+
+        node.setOnMouseClicked(e -> {
+            if (e.getButton() == MouseButton.PRIMARY) {
+                select(dc);
+                e.consume();
+            }
+        });
+
+        node.setOnMousePressed(e -> {
+            if (e.getButton() != MouseButton.PRIMARY) {
+                return;
+            }
+            select(dc);
+            beginEdit(dc, Edit.LABEL, index);
             dragStartX = e.getSceneX();
             dragStartY = e.getSceneY();
             e.consume();
         });
 
         node.setOnMouseDragged(e -> {
-            if (draggedElement != el || selectedElement != el) {
+            if (!editing(dc, Edit.LABEL) || editIndex != index) {
                 return;
             }
-            if (e.getButton() != MouseButton.PRIMARY) {
-                return;
-            }
-
-            Point2D localStart = canvasPane.sceneToLocal(dragStartX, dragStartY);
-            Point2D localCurrent = canvasPane.sceneToLocal(e.getSceneX(), e.getSceneY());
-
-            double dx = localCurrent.getX() - localStart.getX();
-            double dy = localCurrent.getY() - localStart.getY();
-
-            moveSelectedElementView(dx, dy);
-
-            dragStartX = e.getSceneX();
-            dragStartY = e.getSceneY();
+            Point2D d = dragDelta(e);
+            node.setTranslateX(node.getTranslateX() + d.getX());
+            node.setTranslateY(node.getTranslateY() + d.getY());
             e.consume();
         });
 
         node.setOnMouseReleased(e -> {
-            if (draggedElement != el) {
-                return;
+            if (editing(dc, Edit.LABEL) && editIndex == index) {
+                dc.setLabelOffset(index, dc.getLabelOffset(index).add(node.getTranslateX(), node.getTranslateY()));
+                endEdit(dc);
             }
-
-            finishMove(el);
-            draggedElement = null;
             e.consume();
         });
     }
 
+    /** Узел, находящийся в точке (или вплотную к ней); ignore — связь, для которой ищется узел. */
+    private DiagramNode findNodeNear(double sceneX, double sceneY, DiagramElement ignore) {
+        Point2D local = canvasPane.sceneToLocal(sceneX, sceneY);
+        DiagramNode nearest = null;
+        double best = SNAP_DISTANCE;
+        // узлы перебираются с верхних: именно они получают щелчок
+        for (int i = elements.size() - 1; i >= 0; i--) {
+            DiagramElement element = elements.get(i);
+            if (element == ignore || !(element instanceof DiagramNode node)) {
+                continue;
+            }
+            List<Node> nodes = elementNodes.get(element);
+            if (nodes == null) {
+                continue;
+            }
+            for (Node n : nodes) {
+                if (nodeContains(n, sceneX, sceneY)) {
+                    return node;
+                }
+            }
+            // рядом с габаритом узла конец связи тоже «прилипает» к нему
+            Point2D pos = element.getPosition(), size = element.getSize();
+            double dx = Math.max(Math.max(pos.getX() - local.getX(), local.getX() - (pos.getX() + size.getX())), 0);
+            double dy = Math.max(Math.max(pos.getY() - local.getY(), local.getY() - (pos.getY() + size.getY())), 0);
+            double dist = Math.hypot(dx, dy);
+            if (dist <= best) {
+                best = dist;
+                nearest = node;
+            }
+        }
+        return nearest;
+    }
+
+    /** Попадание точки (в координатах сцены) в фигуру: рамки без заливки реагируют только на свою границу. */
+    private boolean nodeContains(Node node, double sceneX, double sceneY) {
+        if (node.isMouseTransparent() || node.getScene() == null) {
+            return false;
+        }
+        if (node instanceof Parent parent) {
+            for (Node child : parent.getChildrenUnmodifiable()) {
+                if (nodeContains(child, sceneX, sceneY)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        Point2D local = node.sceneToLocal(sceneX, sceneY);
+        return node.contains(local.getX(), local.getY());
+    }
+
+    // ------------------------------------------------------------------ выделение
+
     public void select(DiagramElement element) {
+        DiagramElement previous = selectedElement;
         this.selectedElement = element;
+        // выбранная связь рисуется цветом выделения, прежняя выбранная — снова обычным
+        if (previous instanceof DiagramConnector old && old != element && elementNodes.containsKey(old)) {
+            redrawConnector(old);
+        }
+        if (element instanceof DiagramConnector dc && elementNodes.containsKey(dc)) {
+            redrawConnector(dc);
+        }
         updateSelection();
-        listener.onElementSelected(element);
         if (listener != null) {
             listener.onElementSelected(element);
         }
     }
 
     public void unselect() {
+        DiagramElement previous = selectedElement;
         selectedElement = null;
         draggedElement = null;
+        if (previous instanceof DiagramConnector old && elementNodes.containsKey(old)) {
+            redrawConnector(old);
+        }
         removeSelection();
-        listener.onElementUnselected();
         if (listener != null) {
             listener.onElementUnselected();
         }
+    }
+
+    public DiagramElement getSelectedElement() {
+        return selectedElement;
     }
 
     private void updateSelection() {
@@ -197,264 +747,124 @@ public class CanvasView {
             return;
         }
 
-        Point2D pos = selectedElement.getPosition();
-        Point2D size = selectedElement.getSize();
         if (selectedElement instanceof DiagramConnector dc) {
-            List<Point2D> points = getPointsAroundLine(dc.getPosition(), dc.getPosition().add(dc.getSize()), SELECTION_POLYGON_OFFSET);
-            selectionRect = new Polygon(
-                    points.get(0).getX(), points.get(0).getY(),
-                    points.get(1).getX(), points.get(1).getY(),
-                    points.get(2).getX(), points.get(2).getY(),
-                    points.get(3).getX(), points.get(3).getY()
-            );
-            selectionRect.setFill(Color.TRANSPARENT);
-            selectionRect.setStroke(Color.DODGERBLUE);
-            selectionRect.setStrokeWidth(1);
-            selectionRect.getStrokeDashArray().setAll(6.0);
-            selectionRect.setMouseTransparent(true);
-        } else {
-            selectionRect = new Rectangle(
-                    pos.getX(),
-                    pos.getY(),
-                    size.getX(),
-                    size.getY()
-            );
+            // мягкое свечение вдоль линии: сама линия остаётся видимой (она рисуется цветом выделения)
+            Polyline band = new Polyline(coords(dc.route()));
+            band.setStroke(Color.DODGERBLUE);
+            band.setStrokeWidth(9);
+            band.setOpacity(0.25);
+            band.setStrokeLineJoin(StrokeLineJoin.ROUND);
+            band.setStrokeLineCap(StrokeLineCap.ROUND);
+            band.setMouseTransparent(true);
+            selectionRect = band;
 
-            selectionRect.setFill(Color.TRANSPARENT);
-            selectionRect.setStroke(Color.DODGERBLUE);
-            selectionRect.setStrokeWidth(3);
-            selectionRect.getStrokeDashArray().setAll(6.0);
-            selectionRect.setMouseTransparent(true);
+            selectedFrom = endHandle(dc, true);
+            selectedTo = endHandle(dc, false);
+            for (int i = 0; i < dc.getPoints().size(); i++) {
+                pointHandles.add(pointHandle(dc, i));
+            }
+            canvasPane.getChildren().add(selectionRect);
+            canvasPane.getChildren().addAll(selectedFrom, selectedTo);
+            canvasPane.getChildren().addAll(pointHandles);
+            return;
         }
 
-        selectedFrom = new Circle(pos.getX(), pos.getY(), SELECTION_POLYGON_OFFSET, Color.DODGERBLUE);
-        selectedFrom.setFill(Color.TRANSPARENT);
-        selectedFrom.setStroke(Color.DODGERBLUE);
-        selectedFrom.setMouseTransparent(false);
-        selectedFrom.setOnMousePressed(e -> {
-            dragStartX = e.getSceneX();
-            dragStartY = e.getSceneY();
-            e.consume();
-        });
+        Point2D pos = selectedElement.getPosition();
+        Point2D size = selectedElement.getSize();
+        selectionRect = new Rectangle(pos.getX(), pos.getY(), size.getX(), size.getY());
+        selectionRect.setFill(Color.TRANSPARENT);
+        selectionRect.setStroke(Color.DODGERBLUE);
+        selectionRect.setStrokeWidth(3);
+        selectionRect.getStrokeDashArray().setAll(6.0);
+        selectionRect.setMouseTransparent(true);
 
-        selectedFrom.setOnMouseDragged(e -> {
-            Point2D localStart = canvasPane.sceneToLocal(dragStartX, dragStartY);
-            Point2D localCurrent = canvasPane.sceneToLocal(e.getSceneX(), e.getSceneY());
-            double dx = localCurrent.getX() - localStart.getX();
-            double dy = localCurrent.getY() - localStart.getY();
-            selectedFrom.setCenterX(selectedFrom.getCenterX() + dx);
-            selectedFrom.setCenterY(selectedFrom.getCenterY() + dy);
-            dragStartX = e.getSceneX();
-            dragStartY = e.getSceneY();
-            e.consume();
-        });
-
-        selectedFrom.setOnMouseReleased(e -> {
-            Point2D newPos = new Point2D(
-                    selectedFrom.getCenterX(),
-                    selectedFrom.getCenterY()
-            );
-            newPos = snap(newPos, gridSize);
-            if (selectedElement instanceof DiagramConnector dc) {
-                DiagramElement el = findElementAt(e.getSceneX(), e.getSceneY(), selectedElement);
-                if (el != null && el != dc.getToElement()) {
-                    newPos = DiagramConnector.intersectRectEdge(el.getPosition(), el.getSize(), selectedElement.getPosition().add(selectedElement.getSize()));
-                    dc.setFromElement(el);
-                    if (el instanceof DiagramNode dn) {
-                        dn.addConnectedElement(selectedElement);
-                    }
-                } else {
-                    DiagramElement oldFrom = dc.getFromElement();
-                    if (oldFrom instanceof DiagramNode oldDn) {
-                        oldDn.removeConnectedElement(selectedElement);
-                    }
-                    dc.setFromElement(null);
-                }
-                DiagramElement toEl = dc.getToElement();
-                if (toEl instanceof DiagramNode toDn) {
-                    toDn.notifyConnectedElements();
-                }
-            }
-            Point2D oldSize = selectedElement.getSize();
-            Point2D oldPos = selectedElement.getPosition();
-            Point2D newSize = snap(oldSize.add(oldPos.subtract(newPos)), gridSize);
-
-            if (listener != null) {
-                listener.onElementUpdated(selectedElement, newPos, newSize, null);
-            }
-
-            unselect();
-            render(canvasPane, java.util.List.copyOf(elementNodes.keySet()));
-            e.consume();
-        });
-
-        selectedTo = new Circle(pos.getX() + size.getX(), pos.getY() + size.getY(), SELECTION_POLYGON_OFFSET, Color.DODGERBLUE);
-        selectedTo.setFill(Color.TRANSPARENT);
-        selectedTo.setStroke(Color.DODGERBLUE);
-        selectedTo.setMouseTransparent(false);
-        selectedTo.setOnMousePressed(e -> {
-            dragStartX = e.getSceneX();
-            dragStartY = e.getSceneY();
-            e.consume();
-        });
-
-        selectedTo.setOnMouseDragged(e -> {
-            Point2D localStart = canvasPane.sceneToLocal(dragStartX, dragStartY);
-            Point2D localCurrent = canvasPane.sceneToLocal(e.getSceneX(), e.getSceneY());
-            double dx = localCurrent.getX() - localStart.getX();
-            double dy = localCurrent.getY() - localStart.getY();
-            selectedTo.setCenterX(selectedTo.getCenterX() + dx);
-            selectedTo.setCenterY(selectedTo.getCenterY() + dy);
-            dragStartX = e.getSceneX();
-            dragStartY = e.getSceneY();
-            e.consume();
-        });
-
-        selectedTo.setOnMouseReleased(e -> {
-            Point2D newPos = new Point2D(
-                    selectedTo.getCenterX(),
-                    selectedTo.getCenterY()
-            );
-            newPos = snap(newPos, gridSize);
-            if (selectedElement instanceof DiagramConnector dc) {
-                DiagramElement el = findElementAt(e.getSceneX(), e.getSceneY(), selectedElement);
-                if (el != null && el != dc.getFromElement()) {
-                    newPos = DiagramConnector.intersectRectEdge(el.getPosition(), el.getSize(), selectedElement.getPosition());
-                    dc.setToElement(el);
-                    if (el instanceof DiagramNode dn) {
-                        dn.addConnectedElement(selectedElement);
-                    }
-                } else {
-                    DiagramElement oldTo = dc.getToElement();
-                    if (oldTo instanceof DiagramNode oldDn) {
-                        oldDn.removeConnectedElement(selectedElement);
-                    }
-                    dc.setToElement(null);
-                }
-                DiagramElement fromEl = dc.getFromElement();
-                if (fromEl instanceof DiagramNode fromDn) {
-                    fromDn.notifyConnectedElements();
-                }
-            }
-            Point2D oldPos = selectedElement.getPosition();
-            Point2D newSize = snap(newPos.subtract(oldPos), gridSize);
-
-            if (listener != null) {
-                listener.onElementResized(selectedElement, newSize);
-            }
-
-            unselect();
-            render(canvasPane, List.copyOf(elementNodes.keySet()));
-            e.consume();
-        });
+        selectedFrom = cornerHandle(pos, selectedElement, true);
+        selectedTo = cornerHandle(pos.add(size), selectedElement, false);
         canvasPane.getChildren().addAll(selectionRect, selectedFrom, selectedTo);
+    }
+
+    /** Обновляет положение рамки и маркеров выбранной связи, не пересоздая маркер, который перетаскивают. */
+    private void refreshConnectorSelection(DiagramConnector dc) {
+        List<Point2D> pts = dc.route();
+        if (selectionRect instanceof Polyline band) {
+            band.getPoints().clear();
+            for (Point2D p : pts) {
+                band.getPoints().addAll(p.getX(), p.getY());
+            }
+        }
+        Point2D s = pts.get(0), e = pts.get(pts.size() - 1);
+        selectedFrom.setCenterX(s.getX());
+        selectedFrom.setCenterY(s.getY());
+        selectedTo.setCenterX(e.getX());
+        selectedTo.setCenterY(e.getY());
+        for (int i = 0; i < pointHandles.size() && i < dc.getPoints().size(); i++) {
+            Point2D p = dc.getPoints().get(i);
+            pointHandles.get(i).setCenterX(p.getX());
+            pointHandles.get(i).setCenterY(p.getY());
+        }
+    }
+
+    /** Угловой маркер узла: перетаскиванием узел растягивается. */
+    private Circle cornerHandle(Point2D at, DiagramElement element, boolean topLeft) {
+        Circle handle = new Circle(at.getX(), at.getY(), SELECTION_POLYGON_OFFSET, Color.DODGERBLUE);
+        handle.setFill(Color.TRANSPARENT);
+        handle.setStroke(Color.DODGERBLUE);
+
+        handle.setOnMousePressed(e -> {
+            dragStartX = e.getSceneX();
+            dragStartY = e.getSceneY();
+            e.consume();
+        });
+
+        handle.setOnMouseDragged(e -> {
+            Point2D d = dragDelta(e);
+            handle.setCenterX(handle.getCenterX() + d.getX());
+            handle.setCenterY(handle.getCenterY() + d.getY());
+            e.consume();
+        });
+
+        handle.setOnMouseReleased(e -> {
+            Point2D p = new Point2D(handle.getCenterX(), handle.getCenterY());
+            if (topLeft) {
+                Point2D pos = element.getPosition();
+                Point2D newPos = snap(p, gridSize);
+                Point2D newSize = snap(pos.add(element.getSize()).subtract(newPos), gridSize);
+                if (listener != null) {
+                    listener.onElementUpdated(element, newPos, newSize, null);
+                }
+            } else {
+                Point2D newSize = snap(p.subtract(element.getPosition()), gridSize);
+                if (listener != null) {
+                    listener.onElementResized(element, newSize);
+                }
+            }
+            e.consume();
+        });
+        return handle;
     }
 
     private void removeSelection() {
         if (selectionRect != null) {
-            canvasPane.getChildren().removeAll(selectionRect, selectedFrom, selectedTo);
+            canvasPane.getChildren().remove(selectionRect);
+            canvasPane.getChildren().remove(selectedFrom);
+            canvasPane.getChildren().remove(selectedTo);
+            canvasPane.getChildren().removeAll(pointHandles);
             selectionRect = null;
             selectedFrom = null;
             selectedTo = null;
+            pointHandles.clear();
         }
     }
 
-    private void moveSelectedElementView(double dx, double dy) {
-        if (selectionRect == null || selectedElement == null) {
-            return;
+    // ------------------------------------------------------------------ вспомогательное
+
+    private static double[] coords(List<Point2D> pts) {
+        double[] coords = new double[pts.size() * 2];
+        for (int i = 0; i < pts.size(); i++) {
+            coords[2 * i] = pts.get(i).getX();
+            coords[2 * i + 1] = pts.get(i).getY();
         }
-
-        Point2D pos = selectedElement.getPosition();
-        Point2D size = selectedElement.getSize();
-
-        double canvasWidth = canvasPane.getWidth();
-        double canvasHeight = canvasPane.getHeight();
-
-        double currentX = pos.getX() + selectionRect.getTranslateX();
-        double currentY = pos.getY() + selectionRect.getTranslateY();
-
-        double newX = currentX + dx;
-        double newY = currentY + dy;
-
-        if (newX < 0) {
-            dx = -currentX;
-        } else if (newX + size.getX() > canvasWidth) {
-            dx = canvasWidth - size.getX() - currentX;
-        }
-
-        if (newY < 0) {
-            dy = -currentY;
-        } else if (newY + size.getY() > canvasHeight) {
-            dy = canvasHeight - size.getY() - currentY;
-        }
-
-        selectionRect.setTranslateX(selectionRect.getTranslateX() + dx);
-        selectionRect.setTranslateY(selectionRect.getTranslateY() + dy);
-    }
-
-    private void finishMove(DiagramElement element) {
-        if (selectionRect == null) {
-            return;
-        }
-
-        Point2D oldPos = element.getPosition();
-
-        double dx = selectionRect.getTranslateX();
-        double dy = selectionRect.getTranslateY();
-
-        if (dx == 0 && dy == 0) {
-            return;
-        }
-
-        Point2D newPos = oldPos.add(dx, dy);
-        newPos = snap(newPos, gridSize);
-
-        if (listener != null) {
-            listener.onElementMoveFinished(element, newPos);
-        }
-
-        selectionRect.setTranslateX(0);
-        selectionRect.setTranslateY(0);
-        if (element instanceof DiagramConnector dc) {
-            dc.setFromElement(null);
-            dc.setToElement(null);
-        }
-        render(canvasPane, java.util.List.copyOf(elementNodes.keySet()));
-    }
-
-    public DiagramElement getSelectedElement() {
-        return selectedElement;
-    }
-
-    private DiagramElement findElementAt(double sceneX, double sceneY, DiagramElement ignore) {
-        if (canvasPane == null) {
-            return null;
-        }
-        Point2D local = canvasPane.sceneToLocal(sceneX, sceneY);
-        double x = local.getX();
-        double y = local.getY();
-
-        for (DiagramElement el : elementNodes.keySet()) {
-            if (el == ignore) {
-                continue;
-            }
-            if (el instanceof DiagramConnector) {
-                continue;
-            }
-
-            List<Node> nodes = elementNodes.get(el);
-            if (nodes == null) {
-                continue;
-            }
-
-            for (Node n : nodes) {
-                javafx.geometry.Bounds b = n.getBoundsInParent();
-                if (b != null && b.contains(x, y)) {
-                    return el;
-                }
-            }
-        }
-        return null;
+        return coords;
     }
 
     public static List<Point2D> getPointsAroundLine(Point2D a, Point2D b, double distance) {
@@ -503,12 +913,6 @@ public class CanvasView {
     }
 
     private void drawGrid() {
-        if (canvasPane == null) {
-            return;
-        }
-
-        canvasPane.getChildren().removeIf(node -> "grid".equals(node.getUserData()));
-
         if (gridSize <= 1) {
             return;
         }

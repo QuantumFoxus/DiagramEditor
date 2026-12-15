@@ -9,15 +9,26 @@ import java.util.Optional;
 import javax.imageio.ImageIO;
 
 import qfox.diagrameditor.controller.DiagramController;
+import qfox.diagrameditor.elementShapes.NotationShapes;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
+import qfox.diagrameditor.elementShapes.TextMetrics;
+import qfox.diagrameditor.elementShapes.TextShape;
+import qfox.diagrameditor.elements.ConnectorState;
+import qfox.diagrameditor.elements.DiagramConnector;
 import qfox.diagrameditor.elements.DiagramElement;
+import qfox.diagrameditor.elements.DiagramNode;
+import qfox.diagrameditor.imp.DiagramImport;
+import qfox.diagrameditor.memento.Memento;
 import javafx.application.Platform;
 import javafx.embed.swing.SwingFXUtils;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.geometry.Bounds;
+import javafx.geometry.Insets;
 import javafx.geometry.Point2D;
+import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.control.Accordion;
@@ -25,14 +36,20 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ChoiceDialog;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TitledPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.WritableImage;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
@@ -40,9 +57,16 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+import javafx.scene.transform.Scale;
 import javafx.stage.FileChooser;
 
 public class MainController implements CanvasListener {
+
+    private static final String[] FONTS = {"System", "Times New Roman", "Arial", "Segoe UI", "Verdana", "Courier New"};
+    private static final String ACTIVE_TOOL_STYLE = "-fx-base: #ffcf70;";
+    private static final String DEFAULT_HINT = "Выберите элемент слева и щёлкните на холсте. Связь проведите мышью от узла к узлу.";
 
     @FXML
     private BorderPane MainPane;
@@ -57,25 +81,19 @@ public class MainController implements CanvasListener {
     private Accordion elementsAccordion;
 
     @FXML
-    private VBox blocksContainer;
-
-    @FXML
-    private VBox linesContainer;
-
-    @FXML
-    private VBox otherContainer;
-
-    @FXML
     private ScrollPane propertiesPane;
-
-    @FXML
-    private VBox propertiesContainer;
 
     @FXML
     private Spinner<Integer> GridSizeSpinner;
 
-    private static final double PREVIEW_WIDTH = 120;
-    private static final double PREVIEW_HEIGHT = 60;
+    @FXML
+    private ComboBox<String> fontBox;
+
+    @FXML
+    private Spinner<Integer> fontSizeSpinner;
+
+    @FXML
+    private Label hintLabel;
 
     private double zoom = 1.0;
     private final double zoomFactor = 1.1;
@@ -83,9 +101,11 @@ public class MainController implements CanvasListener {
     private DiagramController controller;
     private CanvasView view;
 
-    private static boolean addMode = false;
+    private boolean addMode = false;
     private String selectedType = "none";
+    private Button activeButton;
     private DiagramElement lastSelected;
+    private TextArea firstText;         // первое текстовое поле панели параметров — для редактирования по двойному щелчку
 
     @FXML
     private void onUndoClicked(ActionEvent event) {
@@ -117,27 +137,8 @@ public class MainController implements CanvasListener {
 
     @FXML
     private void onLoadClicked(ActionEvent event) {
-        if (!controller.isUndoEmpty()) {
-            Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-            alert.setTitle("Загрузить диаграмму");
-            alert.setHeaderText("Загрузить диаграмму?");
-            alert.setContentText("ВНИМАНИЕ! Имеются не сохраненные изменения.\nЖелаете сохранить?");
-
-            ButtonType saveBtn = new ButtonType("Сохранить");
-            ButtonType discardBtn = new ButtonType("Не сохранять");
-            ButtonType cancelBtn = new ButtonType("Отменить", ButtonBar.ButtonData.CANCEL_CLOSE);
-
-            alert.getButtonTypes().setAll(saveBtn, discardBtn, cancelBtn);
-
-            Optional<ButtonType> result = alert.showAndWait();
-
-            if (result.isEmpty() || result.get() == cancelBtn) {
-                return;
-            }
-
-            if (result.get() == saveBtn) {
-                SaveFile();
-            }
+        if (!confirmDiscard("Загрузить диаграмму", "Загрузить диаграмму?")) {
+            return;
         }
         FileChooser fileChooser = new FileChooser();
         fileChooser.setTitle("Open diagram");
@@ -147,95 +148,203 @@ public class MainController implements CanvasListener {
 
         File file = fileChooser.showOpenDialog(MainPane.getScene().getWindow());
         if (file != null) {
-            controller.loadFromFile(file);
-            updateCanvas();
+            openFile(file);
         }
     }
 
     @FXML
     private void onCreateClicked(ActionEvent event) {
-        if (!controller.isUndoEmpty()) {
-            Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-            alert.setTitle("Создать новую диаграмму");
-            alert.setHeaderText("Создать новую диаграмму?");
-            alert.setContentText("ВНИМАНИЕ! Имеются не сохраненные изменения.\nЖелаете сохранить?");
-
-            ButtonType saveBtn = new ButtonType("Сохранить");
-            ButtonType discardBtn = new ButtonType("Не сохранять");
-            ButtonType cancelBtn = new ButtonType("Отменить", ButtonBar.ButtonData.CANCEL_CLOSE);
-
-            alert.getButtonTypes().setAll(saveBtn, discardBtn, cancelBtn);
-
-            Optional<ButtonType> result = alert.showAndWait();
-
-            if (result.isEmpty() || result.get() == cancelBtn) {
-                return;
-            }
-
-            if (result.get() == saveBtn) {
-                SaveFile();
-            }
+        if (!confirmDiscard("Создать новую диаграмму", "Создать новую диаграмму?")) {
+            return;
         }
 
         controller = new DiagramController("unnamed");
+        rememberFont();
+        view.unselect();
         updateCanvas();
+    }
+
+    /**
+     * Спрашивает, что делать с несохранёнными изменениями, перед тем как текущая диаграмма будет заменена.
+     * Возвращает true, когда можно продолжать.
+     */
+    private boolean confirmDiscard(String title, String header) {
+        if (controller.isUndoEmpty()) {
+            return true;
+        }
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.setTitle(title);
+        alert.setHeaderText(header);
+        alert.setContentText("ВНИМАНИЕ! Имеются не сохраненные изменения.\nЖелаете сохранить?");
+
+        ButtonType saveBtn = new ButtonType("Сохранить");
+        ButtonType discardBtn = new ButtonType("Не сохранять");
+        ButtonType cancelBtn = new ButtonType("Отменить", ButtonBar.ButtonData.CANCEL_CLOSE);
+
+        alert.getButtonTypes().setAll(saveBtn, discardBtn, cancelBtn);
+
+        Optional<ButtonType> result = alert.showAndWait();
+
+        if (result.isEmpty() || result.get() == cancelBtn) {
+            return false;
+        }
+
+        if (result.get() == saveBtn) {
+            SaveFile();
+        }
+        return true;
+    }
+
+    @FXML
+    private void onImportClicked(ActionEvent event) {
+        if (!confirmDiscard("Импорт схемы", "Импортировать схему?")) {
+            return;
+        }
+        FileChooser fileChooser = new FileChooser();
+        fileChooser.setTitle("Импорт схемы");
+        fileChooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("Схемы для импорта (*.drawio, *.json, *.mmd)",
+                        "*.drawio", "*.xml", "*.json", "*.mmd"),
+                new FileChooser.ExtensionFilter("draw.io (*.drawio, *.xml)", "*.drawio", "*.xml"),
+                new FileChooser.ExtensionFilter("Модель записки (*.json)", "*.json"),
+                new FileChooser.ExtensionFilter("Mermaid (*.mmd)", "*.mmd")
+        );
+
+        File file = fileChooser.showOpenDialog(MainPane.getScene().getWindow());
+        if (file == null) {
+            return;
+        }
+        try {
+            Memento memento = importFile(file);
+            List<Memento.ElementData> elements = memento.getElementsData();
+            long nodes = elements.stream().filter(el -> ShapesFactory.isNodeType(el.type)).count();
+            hintLabel.setText("Схема импортирована: узлов — " + nodes + ", связей — " + (elements.size() - nodes)
+                    + ". Теперь её можно править и сохранить как .dia.");
+        } catch (Exception e) {
+            Alert alert = new Alert(Alert.AlertType.ERROR);
+            alert.setTitle("Импорт схемы");
+            alert.setHeaderText("Схема не импортирована");
+            alert.setContentText(e.getMessage() == null ? e.toString() : e.getMessage());
+            alert.showAndWait();
+        }
+    }
+
+    /** Импортирует схему другой программы (draw.io, модель записки, Mermaid) и открывает её как диаграмму редактора. */
+    public Memento importFile(File file) throws IOException {
+        Memento memento = DiagramImport.read(file.toPath());
+        controller.importDiagram(memento);
+        view.unselect();
+        applyDiagramFont();
+        updateCanvas();
+        showDiagram();
+        return memento;
     }
 
     @FXML
     private void onExportClicked(ActionEvent event) {
-        canvasPane.setScaleX(1);
-        canvasPane.setScaleY(1);
-        double gridSize = view.getGridSize();
+        ChoiceDialog<String> scaleDialog = new ChoiceDialog<>("3 — для печати", "1 — как на экране", "2", "3 — для печати");
+        scaleDialog.setTitle("Экспорт в PNG");
+        scaleDialog.setHeaderText("Масштаб экспорта");
+        scaleDialog.setContentText("Во сколько раз увеличить изображение:");
+        scaleDialog.showAndWait().ifPresent(choice -> {
+            FileChooser chooser = new FileChooser();
+            chooser.setTitle("Export to PNG");
+            chooser.getExtensionFilters().add(
+                    new FileChooser.ExtensionFilter("PNG Image (*.png)", "*.png")
+            );
+
+            File file = chooser.showSaveDialog(MainPane.getScene().getWindow());
+            if (file != null) {
+                exportPng(file, Double.parseDouble(choice.substring(0, 1)));
+            }
+        });
+    }
+
+    /**
+     * Записывает диаграмму в PNG: только область с элементами (с полями 10 px), белый фон,
+     * без сетки и рамки выделения. Масштаб больше единицы нужен для печати.
+     */
+    public void exportPng(File file, double scale) {
+        double savedZoom = zoom;
+        double savedGrid = view.getGridSize();
+        DiagramElement selected = view.getSelectedElement();
+
+        zoom = 1;
+        applyZoom();
         view.setGridSize(1);
+        view.unselect();
         updateCanvas();
-        FileChooser chooser = new FileChooser();
-        chooser.setTitle("Export to PNG");
-        chooser.getExtensionFilters().add(
-                new FileChooser.ExtensionFilter("PNG Image (*.png)", "*.png")
-        );
-
-        File file = chooser.showSaveDialog(MainPane.getScene().getWindow());
-        if (file == null) {
-            return;
-        }
-
-        double minX = Double.MAX_VALUE;
-        double minY = Double.MAX_VALUE;
-        double maxX = Double.MIN_VALUE;
-        double maxY = Double.MIN_VALUE;
-
-        for (Node node : canvasPane.getChildren()) {
-            Bounds b = node.getBoundsInParent();
-
-            minX = Math.min(minX, b.getMinX());
-            minY = Math.min(minY, b.getMinY());
-            maxX = Math.max(maxX, b.getMaxX());
-            maxY = Math.max(maxY, b.getMaxY());
-        }
-
-        if (minX == Double.MAX_VALUE) {
-            return;
-        }
-        SnapshotParameters params = new SnapshotParameters();
-        double offset = 10;
-        params.setViewport(new Rectangle2D(
-                minX - offset, minY - offset,
-                maxX - minX + offset * 2,
-                maxY - minY + offset * 2
-        ));
-        params.setFill(Color.TRANSPARENT);
-
-        WritableImage img = canvasPane.snapshot(params, null);
 
         try {
+            // надписи ещё не разложены: без этого их размеры не попадают в границы снимка
+            canvasPane.applyCss();
+            canvasPane.requestLayout();
+            canvasPane.layout();
+            Double minX = null, minY = null, maxX = null, maxY = null;
+            for (Node node : canvasPane.getChildren()) {
+                Bounds b = node.getBoundsInParent();
+                minX = minX == null ? b.getMinX() : Math.min(minX, b.getMinX());
+                minY = minY == null ? b.getMinY() : Math.min(minY, b.getMinY());
+                maxX = maxX == null ? b.getMaxX() : Math.max(maxX, b.getMaxX());
+                maxY = maxY == null ? b.getMaxY() : Math.max(maxY, b.getMaxY());
+            }
+            if (minX == null) {
+                return;
+            }
+
+            double offset = 10;
+            SnapshotParameters params = new SnapshotParameters();
+            params.setTransform(new Scale(scale, scale));
+            // окно задаётся в пикселях готового изображения, поэтому умножается на масштаб
+            params.setViewport(new Rectangle2D(
+                    (minX - offset) * scale, (minY - offset) * scale,
+                    (maxX - minX + offset * 2) * scale,
+                    (maxY - minY + offset * 2) * scale
+            ));
+            params.setFill(Color.WHITE);
+
+            WritableImage img = canvasPane.snapshot(params, null);
             ImageIO.write(SwingFXUtils.fromFXImage(img, null), "png", file);
         } catch (IOException e) {
             e.printStackTrace();
+        } finally {
+            view.setGridSize(savedGrid);
+            zoom = savedZoom;
+            applyZoom();
+            updateCanvas();
+            if (selected != null && controller.getModel().getElements().contains(selected)) {
+                view.select(selected);
+            }
         }
-        canvasPane.setScaleX(zoom);
-        canvasPane.setScaleY(zoom);
-        view.setGridSize(gridSize);
+    }
+
+    /** Открывает файл диаграммы: новый формат (JSON) или файл первой версии (двоичная сериализация). */
+    public void openFile(File file) {
+        controller.loadFromFile(file);
+        view.unselect();
+        applyDiagramFont();
         updateCanvas();
+        showDiagram();
+    }
+
+    /** Прокручивает холст к началу диаграммы: после открытия файла она должна быть в поле зрения. */
+    private void showDiagram() {
+        Double minX = null, minY = null;
+        for (DiagramElement element : controller.getModel().getElements()) {
+            minX = minX == null ? element.getPosition().getX() : Math.min(minX, element.getPosition().getX());
+            minY = minY == null ? element.getPosition().getY() : Math.min(minY, element.getPosition().getY());
+        }
+        if (minX == null) {
+            return;
+        }
+        double hMax = canvasPane.getWidth() - canvasScroll.getViewportBounds().getWidth();
+        double vMax = canvasPane.getHeight() - canvasScroll.getViewportBounds().getHeight();
+        if (hMax > 0) {
+            canvasScroll.setHvalue(Math.max(0, Math.min(1, (minX - 20) / hMax)));
+        }
+        if (vMax > 0) {
+            canvasScroll.setVvalue(Math.max(0, Math.min(1, (minY - 20) / vMax)));
+        }
     }
 
     private void SaveFile() {
@@ -247,6 +356,7 @@ public class MainController implements CanvasListener {
 
         File file = fileChooser.showSaveDialog(MainPane.getScene().getWindow());
         if (file != null) {
+            rememberFont();
             controller.saveToFile(file);
         }
     }
@@ -257,10 +367,11 @@ public class MainController implements CanvasListener {
         view = new CanvasView();
 
         view.setListener(this);
+        view.setLinkTool(() -> addMode ? selectedType : null);
 
-        initBlockButtons();
-        initLineButtons();
-        initOtherButtons();
+        initPalette();
+        initFontControls();
+        TextMetrics.attach(MainPane);     // эталонная надпись для замера текста при импорте схем
 
         MainPane.setOnKeyPressed(ev -> {
             if (ev.isControlDown() && ev.getCode() == KeyCode.Z) {
@@ -272,19 +383,25 @@ public class MainController implements CanvasListener {
             } else if (ev.getCode() == KeyCode.DELETE) {
                 onDeleteClicked(null);
                 ev.consume();
+            } else if (ev.getCode() == KeyCode.ESCAPE && addMode) {
+                setTool("none", null);
+                ev.consume();
             }
         });
 
         canvasPane.setOnMouseClicked(event -> {
             if (addMode) {
-                double x = event.getX();
-                double y = event.getY();
-                controller.addElement(selectedType, new Point2D(x, y));
-                addMode = false;
-                selectedType = "none";
+                if (ShapesFactory.isConnectorType(selectedType)) {
+                    return;         // связи проводятся мышью — это делает сам холст
+                }
+                Point2D p = canvasPane.sceneToLocal(event.getSceneX(), event.getSceneY());
+                String type = selectedType;
+                setTool("none", null);
+                controller.addElement(type, p);
                 updateCanvas();
-            }
-            if (event.getTarget() == canvasPane) {
+                List<DiagramElement> elements = controller.getModel().getElements();
+                view.select(elements.get(elements.size() - 1));    // текст нового элемента сразу виден в панели параметров
+            } else if (event.getTarget() == canvasPane) {
                 view.unselect();
             }
         });
@@ -365,6 +482,119 @@ public class MainController implements CanvasListener {
         });
     }
 
+    /** Палитра: по разделу на каждую нотацию, в разделе — элементы и связи. */
+    private void initPalette() {
+        elementsAccordion.getPanes().clear();
+        for (NotationShapes.Category category : NotationShapes.CATEGORIES) {
+            VBox content = new VBox(5);
+            content.setPadding(new Insets(5));
+            for (String type : category.nodes) {
+                content.getChildren().add(toolButton(type));
+            }
+            if (category.lines.length > 0) {
+                Label title = new Label("Связи");
+                title.setFont(Font.font(Font.getDefault().getFamily(), FontWeight.BOLD, 12));
+                content.getChildren().add(title);
+                for (String type : category.lines) {
+                    content.getChildren().add(toolButton(type));
+                }
+            }
+
+            ScrollPane scroll = new ScrollPane(content);
+            scroll.setFitToWidth(true);
+            scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+            TitledPane pane = new TitledPane(category.title, scroll);
+            pane.setAnimated(false);
+            elementsAccordion.getPanes().add(pane);
+        }
+    }
+
+    private Button toolButton(String type) {
+        Button button = new Button(type);
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setMnemonicParsing(false);
+        button.setAlignment(Pos.CENTER_LEFT);
+        Tooltip tooltip = new Tooltip(NotationShapes.descriptionOf(type));
+        tooltip.setPrefWidth(300);
+        tooltip.setWrapText(true);
+        button.setTooltip(tooltip);
+        button.setOnAction(e -> {
+            boolean turnOff = addMode && selectedType.equals(type);
+            setTool(turnOff ? "none" : type, turnOff ? null : button);
+        });
+        return button;
+    }
+
+    /** Включает инструмент добавления (или выключает все) и подсвечивает его кнопку. */
+    private void setTool(String type, Button button) {
+        if (activeButton != null) {
+            activeButton.setStyle(null);
+        }
+        selectedType = type;
+        activeButton = button;
+        addMode = !"none".equals(type);
+        if (activeButton != null) {
+            activeButton.setStyle(ACTIVE_TOOL_STYLE);
+        }
+        canvasPane.setCursor(addMode ? Cursor.CROSSHAIR : Cursor.DEFAULT);
+
+        if (!addMode) {
+            view.cancelLink();
+            hintLabel.setText(DEFAULT_HINT);
+        } else if (ShapesFactory.isConnectorType(type)) {
+            hintLabel.setText("Проведите связь «" + type + "» мышью от начала к концу. Esc — отмена.");
+        } else {
+            hintLabel.setText("Щёлкните на холсте, чтобы добавить «" + type + "». Esc — отмена.");
+        }
+    }
+
+    private void initFontControls() {
+        fontBox.getItems().addAll(FONTS);
+        fontBox.setValue(TextShape.getDefaultFont().getFamily());
+        fontSizeSpinner.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(
+                8, 36, (int) Math.round(TextShape.getDefaultFont().getSize())));
+        rememberFont();
+
+        fontBox.valueProperty().addListener((obs, oldVal, newVal) -> applyFont());
+        fontSizeSpinner.valueProperty().addListener((obs, oldVal, newVal) -> applyFont());
+    }
+
+    private void applyFont() {
+        String family = fontBox.getValue();
+        Integer size = fontSizeSpinner.getValue();
+        if (family == null || size == null) {
+            return;
+        }
+        TextShape.setDefaultFont(Font.font(family, size));
+        rememberFont();
+        updateCanvas();
+    }
+
+    /** Текущий шрифт запоминается в диаграмме и сохраняется в файл вместе с ней. */
+    private void rememberFont() {
+        Integer size = fontSizeSpinner.getValue();
+        if (fontBox.getValue() != null && size != null) {
+            controller.getModel().setFont(fontBox.getValue(), size);
+        }
+    }
+
+    /** Ставит шрифт, сохранённый в открытой диаграмме. */
+    private void applyDiagramFont() {
+        String family = controller.getModel().getFontName();
+        if (family == null) {
+            return;
+        }
+        int size = (int) Math.round(controller.getModel().getFontSize());
+        if (size >= 8 && size <= 36) {
+            fontSizeSpinner.getValueFactory().setValue(size);
+        }
+        if (family.equals(fontBox.getValue())) {
+            applyFont();
+        } else {
+            fontBox.setValue(family);
+        }
+    }
+
     private void applyZoom() {
         if (canvasPane == null) {
             return;
@@ -373,178 +603,129 @@ public class MainController implements CanvasListener {
         canvasPane.setScaleY(zoom);
     }
 
-    private void initBlockButtons() {
-        for (String type : ShapesFactory.BLOCK_TYPE) {
-            Button processButton = new Button(type);
-            processButton.setOnAction(e -> {
-                addMode = type.equals(selectedType) ? !addMode : true;
-                selectedType = type;
-            });
-            blocksContainer.getChildren().add(processButton);
-        }
-
-    }
-
-    private void initLineButtons() {
-        for (String type : ShapesFactory.LINE_TYPE) {
-            Button processButton = new Button(type);
-            processButton.setOnAction(e -> {
-                addMode = type.equals(selectedType) ? !addMode : true;
-                selectedType = type;
-            });
-            linesContainer.getChildren().add(processButton);
-        }
-    }
-
-    private void initOtherButtons() {
-        for (String type : ShapesFactory.OTHER_TYPE) {
-            Button processButton = new Button(type);
-            processButton.setOnAction(e -> {
-                addMode = type.equals(selectedType) ? !addMode : true;
-                selectedType = type;
-            });
-            otherContainer.getChildren().add(processButton);
-        }
-    }
-
     private void updateCanvas() {
         view.render(canvasPane, controller.getModel().getElements());
     }
 
     public void showProperties(DiagramElement element) {
         VBox content = new VBox(5);
+        content.setPadding(new Insets(5));
+        String type = element.getType();
+        content.getChildren().add(new Label(ShapesFactory.isConnectorType(type) ? "Связь: " + type : "Элемент: " + type));
 
-        Label posLabel = new Label("Позиция:");
-        HBox posBox = new HBox(5);
-        Label xLabel = new Label("X:");
-        xLabel.setMinWidth(20);
-        TextField xField = new TextField(String.valueOf(element.getPosition().getX()));
-        Label yLabel = new Label("Y:");
-        yLabel.setMinWidth(20);
-        TextField yField = new TextField(String.valueOf(element.getPosition().getY()));
-        posBox.getChildren().addAll(xLabel, xField, yLabel, yField);
-        content.getChildren().addAll(posLabel, posBox);
+        boolean isNode = element instanceof DiagramNode;
+        Point2D pos = element.getPosition(), size = element.getSize();
+        TextField xField = isNode ? numberField(pos.getX()) : null;
+        TextField yField = isNode ? numberField(pos.getY()) : null;
+        TextField widthField = isNode ? numberField(size.getX()) : null;
+        TextField heightField = isNode ? numberField(size.getY()) : null;
 
-        Label sizeLabel = new Label("Размер:");
-        HBox sizeBox = new HBox(5);
-        Label wLabel = new Label("W:");
-        wLabel.setMinWidth(20);
-        TextField widthField = new TextField(String.valueOf(element.getSize().getX()));
-        Label hLabel = new Label("H:");
-        hLabel.setMinWidth(20);
-        TextField heightField = new TextField(String.valueOf(element.getSize().getY()));
-        sizeBox.getChildren().addAll(wLabel, widthField, hLabel, heightField);
-        content.getChildren().addAll(sizeLabel, sizeBox);
-
-        Label textsLabel = new Label("Текст:");
-        content.getChildren().add(textsLabel);
-        String[] texts = element.getTexts();
-        TextArea[] textFields = new TextArea[texts.length];
-        Button saveBtn = new Button("Сохранить изменения");
-        for (int i = 0; i < texts.length; i++) {
-            TextArea ta = new TextArea(texts[i]);
-            ta.setWrapText(true);
-            ta.setPrefRowCount(5);
-            textFields[i] = ta;
-            ta.setOnKeyPressed(event -> {
-                switch (event.getCode()) {
-                    case ENTER:
-                        saveBtn.fire();
-                        event.consume();
-                        break;
-                    default:
-                        break;
-                }
-            });
-            content.getChildren().add(ta);
-            xField.setOnKeyPressed(event -> {
-                switch (event.getCode()) {
-                    case ENTER:
-                        saveBtn.fire();
-                        event.consume();
-                        break;
-                    default:
-                        break;
-                }
-            });
-            yField.setOnKeyPressed(event -> {
-                switch (event.getCode()) {
-                    case ENTER:
-                        saveBtn.fire();
-                        event.consume();
-                        break;
-                    default:
-                        break;
-                }
-            });
-            widthField.setOnKeyPressed(event -> {
-                switch (event.getCode()) {
-                    case ENTER:
-                        saveBtn.fire();
-                        event.consume();
-                        break;
-                    default:
-                        break;
-                }
-            });
-            heightField.setOnKeyPressed(event -> {
-                switch (event.getCode()) {
-                    case ENTER:
-                        saveBtn.fire();
-                        event.consume();
-                        break;
-                    default:
-                        break;
-                }
-            });
+        if (isNode) {
+            content.getChildren().add(new Label("Позиция:"));
+            content.getChildren().add(fieldsRow("X:", xField, "Y:", yField));
+            content.getChildren().add(new Label("Размер:"));
+            content.getChildren().add(fieldsRow("Ш:", widthField, "В:", heightField));
         }
 
-        saveBtn.setOnAction(ev -> {
-            Point2D newPos = null;
-            Point2D newSize = null;
-            String[] newTexts = null;
+        Button applyBtn = new Button("Применить");
+        String[] texts = element.getTexts();
+        String[] names = ShapesFactory.textNames(type);
+        TextArea[] areas = new TextArea[texts.length];
+        for (int i = 0; i < texts.length; i++) {
+            content.getChildren().add(new Label(i < names.length ? names[i] : "Текст"));
+            TextArea area = new TextArea(texts[i]);
+            area.setWrapText(true);
+            area.setPrefRowCount(2);
+            // Enter переводит строку, Ctrl+Enter применяет изменения
+            area.addEventFilter(KeyEvent.KEY_PRESSED, ev -> {
+                if (ev.isControlDown() && ev.getCode() == KeyCode.ENTER) {
+                    applyBtn.fire();
+                    ev.consume();
+                }
+            });
+            areas[i] = area;
+            content.getChildren().add(area);
+        }
+        firstText = areas.length > 0 ? areas[0] : null;
 
-            try {
-                double x = Double.parseDouble(xField.getText());
-                double y = Double.parseDouble(yField.getText());
-                if (x != element.getPosition().getX() || y != element.getPosition().getY()) {
+        // начертание текстов узла (у элемента без текстов выбирать нечего)
+        DiagramNode node = isNode ? (DiagramNode) element : null;
+        final CheckBox boldBox, italicBox;
+        if (node != null && areas.length > 0) {
+            content.getChildren().add(new Label("Начертание текста:"));
+            boldBox = new CheckBox("Жирный");
+            italicBox = new CheckBox("Курсив");
+            boldBox.setSelected(node.isBold());
+            italicBox.setSelected(node.isItalic());
+            boldBox.setTooltip(new Tooltip("Жирное начертание всех надписей элемента"));
+            italicBox.setTooltip(new Tooltip("Курсивное начертание всех надписей элемента"));
+            content.getChildren().add(new HBox(12, boldBox, italicBox));
+        } else {
+            boldBox = italicBox = null;
+        }
+
+        applyBtn.setOnAction(ev -> {
+            Point2D newPos = null, newSize = null;
+            if (isNode) {
+                Double x = parseNumber(xField.getText()), y = parseNumber(yField.getText());
+                Double w = parseNumber(widthField.getText()), h = parseNumber(heightField.getText());
+                if (x != null && y != null && (x != pos.getX() || y != pos.getY())) {
                     newPos = new Point2D(x, y);
                 }
-            } catch (NumberFormatException ignored) {
-            }
-
-            try {
-                double w = Double.parseDouble(widthField.getText());
-                double h = Double.parseDouble(heightField.getText());
-                if (w != element.getSize().getX() || h != element.getSize().getY()) {
+                if (w != null && h != null && w > 0 && h > 0 && (w != size.getX() || h != size.getY())) {
                     newSize = new Point2D(w, h);
                 }
-            } catch (NumberFormatException ignored) {
             }
 
-            boolean changed = false;
-            String[] updatedTexts = texts.clone();
-            for (int i = 0; i < textFields.length; i++) {
-                String val = textFields[i].getText();
-                if (!val.equals(texts[i])) {
-                    updatedTexts[i] = val;
-                    changed = true;
+            String[] newTexts = null;
+            for (int i = 0; i < areas.length; i++) {
+                if (!areas[i].getText().equals(texts[i])) {
+                    newTexts = newTexts == null ? texts.clone() : newTexts;
+                    newTexts[i] = areas[i].getText();
                 }
             }
-            if (changed) {
-                newTexts = updatedTexts;
+
+            Boolean newBold = null, newItalic = null;          // меняется только то начертание, у которого сняли или поставили флажок
+            if (node != null && boldBox != null) {
+                if (boldBox.isSelected() != node.isBold()) {
+                    newBold = boldBox.isSelected();
+                }
+                if (italicBox.isSelected() != node.isItalic()) {
+                    newItalic = italicBox.isSelected();
+                }
             }
 
-            controller.updateElement(element, newPos, newSize, newTexts);
+            controller.updateElement(element, newPos, newSize, newTexts, newBold, newItalic);
             updateCanvas();
         });
 
-        content.getChildren().add(saveBtn);
+        content.getChildren().add(applyBtn);
         propertiesPane.setContent(content);
     }
 
-    public void saveButton() {
+    private static TextField numberField(double value) {
+        TextField field = new TextField(Double.isFinite(value) ? String.valueOf(Math.round(value * 10) / 10.0) : "0");
+        return field;
+    }
 
+    private static HBox fieldsRow(String firstCaption, TextField first, String secondCaption, TextField second) {
+        HBox row = new HBox(5);
+        row.setAlignment(Pos.CENTER_LEFT);
+        Label a = new Label(firstCaption);
+        a.setMinWidth(20);
+        Label b = new Label(secondCaption);
+        b.setMinWidth(20);
+        row.getChildren().addAll(a, first, b, second);
+        return row;
+    }
+
+    /** Число из поля: допускаются и точка, и запятая; если записано не число — null. */
+    private static Double parseNumber(String text) {
+        try {
+            return Double.parseDouble(text.trim().replace(',', '.'));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     @Override
@@ -556,7 +737,19 @@ public class MainController implements CanvasListener {
     @Override
     public void onElementUnselected() {
         lastSelected = null;
+        firstText = null;
         propertiesPane.setContent(null);
+    }
+
+    @Override
+    public void onElementDoubleClicked(DiagramElement element) {
+        // двойной щелчок по элементу открывает редактирование его текста
+        Platform.runLater(() -> {
+            if (firstText != null) {
+                firstText.requestFocus();
+                firstText.selectAll();
+            }
+        });
     }
 
     @Override
@@ -574,6 +767,20 @@ public class MainController implements CanvasListener {
     @Override
     public void onElementUpdated(DiagramElement element, Point2D newPos, Point2D newSize, String[] newTexts) {
         controller.updateElement(element, newPos, newSize, newTexts);
+        updateCanvas();
+    }
+
+    @Override
+    public void onLinkCreated(DiagramConnector connector) {
+        setTool("none", null);
+        controller.addConnector(connector);
+        updateCanvas();
+        view.select(connector);
+    }
+
+    @Override
+    public void onConnectorEdited(DiagramConnector connector, ConnectorState before) {
+        controller.editConnector(connector, before);
         updateCanvas();
     }
 }

@@ -3,13 +3,14 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Accordion?>
 <?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.Spinner?>
-<?import javafx.scene.control.TitledPane?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Pane?>
+<?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 <?import javafx.scene.text.Font?>
 
@@ -23,51 +24,13 @@
                 <Insets bottom="10" left="10" right="10" top="10" />
             </padding>
 
-            <!-- add elements-->
-            <Accordion fx:id="elementsAccordion">
-                <panes>
-
-                    <TitledPane animated="false" text="Блоки">
-                        <content>
-                            <ScrollPane fitToWidth="true">
-                                <content>
-                                    <VBox fx:id="blocksContainer" spacing="5" />
-                                </content>
-                            </ScrollPane>
-                        </content>
-                    </TitledPane>
-
-                    <TitledPane animated="false" text="Связи">
-                        <content>
-                            <ScrollPane fitToWidth="true">
-                                <content>
-                                    <VBox fx:id="linesContainer" spacing="5" />
-                                </content>
-                            </ScrollPane>
-                        </content>
-                    </TitledPane>
-
-                    <TitledPane animated="false" text="Прочее">
-                        <content>
-                            <ScrollPane fitToWidth="true">
-                                <content>
-                                    <VBox fx:id="otherContainer" spacing="5" />
-                                </content>
-                            </ScrollPane>
-                        </content>
-                    </TitledPane>
-
-                </panes>
-            </Accordion>
+            <!-- add elements: разделы по нотациям заполняются в initPalette -->
+            <Accordion fx:id="elementsAccordion" minHeight="380.0" />
 
             <!-- element parameters -->
             <Label style="-fx-text-fill: white; -fx-font-weight: bold;" text="Параметры элемента" />
 
-            <ScrollPane fx:id="propertiesPane" fitToWidth="true" prefHeight="492.0" prefWidth="300.0">
-                <content>
-                    <VBox fx:id="propertiesContainer" spacing="8" />
-                </content>
-            </ScrollPane>
+            <ScrollPane fx:id="propertiesPane" fitToWidth="true" minHeight="260.0" prefHeight="300.0" prefWidth="300.0" />
 
         </VBox>
     </left>
@@ -88,27 +51,41 @@
                 <Insets bottom="8" left="10" right="10" top="8" />
             </padding>
 
-            <HBox alignment="TOP_RIGHT" spacing="10">
-            <HBox alignment="CENTER" prefHeight="0.0" prefWidth="200.0">
-               <children>
-                  <Label prefHeight="17.0" prefWidth="91.0" style="-fx-text-fill: white; -fx-font-weight: bold;" text="Шаг сетки:">
-                     <font>
-                        <Font size="14.0" />
-                     </font>
-                  </Label>
-                      <Spinner fx:id="GridSizeSpinner" editable="true" prefHeight="25.0" prefWidth="65.0" />
-               </children>
-            </HBox>
+            <HBox alignment="CENTER_LEFT" spacing="10">
+                <HBox alignment="CENTER" spacing="5">
+                    <children>
+                        <Label style="-fx-text-fill: white; -fx-font-weight: bold;" text="Шаг сетки:">
+                            <font>
+                                <Font size="14.0" />
+                            </font>
+                        </Label>
+                        <Spinner fx:id="GridSizeSpinner" editable="false" prefHeight="25.0" prefWidth="65.0" />
+                    </children>
+                </HBox>
+                <HBox alignment="CENTER" spacing="5">
+                    <children>
+                        <Label style="-fx-text-fill: white; -fx-font-weight: bold;" text="Шрифт:">
+                            <font>
+                                <Font size="14.0" />
+                            </font>
+                        </Label>
+                        <ComboBox fx:id="fontBox" prefHeight="25.0" prefWidth="150.0" />
+                        <Spinner fx:id="fontSizeSpinner" editable="false" prefHeight="25.0" prefWidth="65.0" />
+                    </children>
+                </HBox>
+                <Region HBox.hgrow="ALWAYS" />
                 <Button onAction="#onDeleteClicked" text="Удалить" />
                 <Button onAction="#onUndoClicked" text="Отменить" />
                 <Button onAction="#onRedoClicked" text="Вернуть" />
             </HBox>
 
-            <HBox spacing="10">
+            <HBox alignment="CENTER_LEFT" spacing="10">
                 <Button onAction="#onSaveClicked" text="Сохранить" />
                 <Button onAction="#onLoadClicked" text="Загрузить" />
+                <Button onAction="#onImportClicked" text="Импорт…" />
                 <Button onAction="#onCreateClicked" text="Создать" />
                 <Button onAction="#onExportClicked" text="Экспорт в .png" />
+                <Label fx:id="hintLabel" style="-fx-text-fill: white;" text="Выберите элемент слева и щёлкните на холсте. Связь проведите мышью от узла к узлу." wrapText="true" HBox.hgrow="ALWAYS" />
             </HBox>
         </VBox>
     </bottom>

@@ -11,7 +11,9 @@ public class LineShape implements Shape {
     protected Point2D basePos;
     protected Point2D baseSize;
     protected boolean dashed = false;
+    protected boolean dotted = false;
     protected boolean bold = false;
+    protected double strokeWidth = 0;    // 0 — толщина как раньше: 1, для жирной линии 2
 
     public LineShape(EditablePoint2D pos, EditablePoint2D size) {
         this.pos = pos;
@@ -67,16 +69,14 @@ public class LineShape implements Shape {
 
         Line line = new Line(startX, startY, endX, endY);
 
-        if (dashed) {
+        if (dotted) {
+            line.getStrokeDashArray().setAll(2.0, 4.0);
+        } else if (dashed) {
             line.getStrokeDashArray().setAll(10.0, 5.0);
         } else {
             line.getStrokeDashArray().clear();
         }
-        if (bold) {
-            line.setStrokeWidth(2);
-        } else {
-            line.setStrokeWidth(1);
-        }
+        line.setStrokeWidth(strokeWidth > 0 ? strokeWidth : (bold ? 2 : 1));
         return line;
     }
 
@@ -88,8 +88,8 @@ public class LineShape implements Shape {
         double newW = baseSize == null ? size.getX() * sx : (baseSize.getX() * sx);
         double newH = baseSize == null ? size.getY() * sy : (baseSize.getY() * sy);
 
-        double newX = basePos == null ? pos.getX() * sx : basePos.getX() * sx;
-        double newY = basePos == null ? pos.getY() * sy : basePos.getY() * sy;
+        double newX = basePos == null ? pos.getX() * sx : (basePos.getX() * sx);
+        double newY = basePos == null ? pos.getY() * sy : (basePos.getY() * sy);
 
         this.size = new EditablePoint2D(size.isEditableX() ? newW : size.getX(), size.isEditableY() ? newH : size.getY(), size.isEditableX(), size.isEditableY());
         this.pos = new EditablePoint2D(pos.isEditableX() ? newX : pos.getX(), pos.isEditableY() ? newY : pos.getY(), pos.isEditableX(), pos.isEditableY());
@@ -103,6 +103,14 @@ public class LineShape implements Shape {
         this.dashed = dashed;
     }
 
+    public boolean isDotted() {
+        return dotted;
+    }
+
+    public void setDotted(boolean dotted) {
+        this.dotted = dotted;
+    }
+
     public boolean isBold() {
         return bold;
     }
@@ -111,9 +119,15 @@ public class LineShape implements Shape {
         this.bold = bold;
     }
 
+    public void setStrokeWidth(double strokeWidth) {
+        this.strokeWidth = strokeWidth;
+    }
+
     @Override
     public Shape clone() {
         LineShape copy = new LineShape(pos.copy(), size.copy(), dashed, bold);
+        copy.dotted = dotted;
+        copy.strokeWidth = strokeWidth;
         copy.basePos = new Point2D(this.basePos.getX(), this.basePos.getY());
         copy.baseSize = new Point2D(this.baseSize.getX(), this.baseSize.getY());
         return copy;

@@ -11,6 +11,7 @@ public class OvalShape implements Shape {
     private EditablePoint2D size;
     private Point2D basePos;
     private Point2D baseSize;
+    private double strokeWidth = 2;
 
     public OvalShape(EditablePoint2D pos, EditablePoint2D size) {
         this.pos = pos;
@@ -31,9 +32,14 @@ public class OvalShape implements Shape {
         this.size = new EditablePoint2D(newX, newY, newSize.isEditableX(), newSize.isEditableY());
     }
 
+    public void setStrokeWidth(double strokeWidth) {
+        this.strokeWidth = strokeWidth;
+    }
+
     @Override
     public Shape clone() {
         OvalShape copy = new OvalShape(pos.copy(), size.copy());
+        copy.strokeWidth = strokeWidth;
         copy.basePos = new Point2D(this.basePos.getX(), this.basePos.getY());
         copy.baseSize = new Point2D(this.baseSize.getX(), this.baseSize.getY());
         return copy;
@@ -46,6 +52,7 @@ public class OvalShape implements Shape {
 
         Ellipse node = new Ellipse(centerX, centerY, size.getX() / 2.0, size.getY() / 2.0);
         node.setStroke(Color.BLACK);
+        node.setStrokeWidth(strokeWidth);
         node.setFill(Color.WHITE);
         return node;
     }
@@ -64,8 +71,8 @@ public class OvalShape implements Shape {
         double newW = baseSize == null ? size.getX() * sx : (baseSize.getX() * sx);
         double newH = baseSize == null ? size.getY() * sy : (baseSize.getY() * sy);
 
-        double newX = basePos == null ? pos.getX() * sx : basePos.getX() * sx;
-        double newY = basePos == null ? pos.getY() * sy : basePos.getY() * sy;
+        double newX = basePos == null ? pos.getX() * sx : (basePos.getX() * sx);
+        double newY = basePos == null ? pos.getY() * sy : (basePos.getY() * sy);
 
         this.size = new EditablePoint2D(size.isEditableX() ? newW : size.getX(), size.isEditableY() ? newH : size.getY(), size.isEditableX(), size.isEditableY());
         this.pos = new EditablePoint2D(pos.isEditableX() ? newX : pos.getX(), pos.isEditableY() ? newY : pos.getY(), pos.isEditableX(), pos.isEditableY());
