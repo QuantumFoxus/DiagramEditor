@@ -85,6 +85,33 @@ final class LayeredLayout {
             return List.of();
         }
         boolean flip = !topDown;
+        // сторона блока, на которую приходит много связей, удлиняется: наконечники не должны налезать друг на друга
+        int[] degIn = new int[n], degOut = new int[n];
+        double[] needStep = new double[n];
+        for (int e = 0; e < edges.size(); e++) {
+            int a = edges.get(e)[0], b = edges.get(e)[1];
+            if (a == b) {
+                continue;
+            }
+            degOut[a]++;
+            degIn[b]++;
+            String type = e < links.size() && links.get(e).type != null ? links.get(e).type : "";
+            double step = type.startsWith("Воронья") ? 18 : 13;
+            needStep[a] = Math.max(needStep[a], step);
+            needStep[b] = Math.max(needStep[b], step);
+        }
+        for (int i = 0; i < n; i++) {
+            int k = Math.max(degIn[i], degOut[i]);
+            if (k <= 1 || needStep[i] <= 0) {
+                continue;
+            }
+            double need = Math.ceil((k - 1) * needStep[i] / 0.7) + 12;
+            if (flip) {
+                v[i].h = Math.max(v[i].h, need);
+            } else {
+                v[i].w = Math.max(v[i].w, need);
+            }
+        }
         if (flip) {
             for (ImportNode node : v) {
                 transpose(node);
@@ -118,22 +145,25 @@ final class LayeredLayout {
         // связи между группами целиком сдвигают группу-приёмник ниже самой высокой группы-источника
         if (groupEdges != null && !groupEdges.isEmpty() && !clusters.isEmpty()) {
             int k = clusters.size();
-            int[] span = new int[k];
+            int[] low = new int[k], high = new int[k];
             for (int c = 0; c < k; c++) {
-                int lowest = 0;
+                low[c] = Integer.MAX_VALUE;
                 for (int i : clusters.get(c).members) {
-                    lowest = Math.max(lowest, rank[i]);
+                    low[c] = Math.min(low[c], rank[i]);
+                    high[c] = Math.max(high[c], rank[i]);
                 }
-                span[c] = lowest + 1;
             }
             int[] shift = new int[k];
             for (int iteration = 0; iteration <= k; iteration++) {
                 boolean changed = false;
                 for (int[] ge : groupEdges) {
-                    if (ge[0] >= 0 && ge[1] >= 0 && ge[0] < k && ge[1] < k && ge[0] != ge[1]
-                            && shift[ge[1]] < shift[ge[0]] + span[ge[0]]) {
-                        shift[ge[1]] = shift[ge[0]] + span[ge[0]];
-                        changed = true;
+                    if (ge[0] >= 0 && ge[1] >= 0 && ge[0] < k && ge[1] < k && ge[0] != ge[1]) {
+                        // группа-приёмник начинается на слой ниже самой низкой группы-источника
+                        int want = Math.max(0, shift[ge[0]] + high[ge[0]] + 1 - low[ge[1]]);
+                        if (shift[ge[1]] < want) {
+                            shift[ge[1]] = want;
+                            changed = true;
+                        }
                     }
                 }
                 if (!changed) {
@@ -594,6 +624,68 @@ final class LayeredLayout {
                 ta[eb.get(k)] = diamond(v[a]) ? upper(spreadGroup(eb, k, e -> v[edges.get(e)[0]].cx(), v[a].cx())) : new Point2D(spread(k, eb.size()), 0);
             }
         }
+
+        // возвратные и дальние: выходят сбоку, идут каналом слева или справа от узлов
+        // и входят в цель сверху через горизонтальную полку над её слоем
+        boolean[] leftSide = new boolean[m];
+        double[] channelX = new double[m], shelfY = new double[m];
+        List<double[]> channels = new ArrayList<>();    // занятые каналы: [сторона, x, y0, y1]
+        List<double[]> shelves = new ArrayList<>();     // занятые полки: [слой, уровень, lo, hi]
+        for (int e : around) {
+            int a = edges.get(e)[0], b = edges.get(e)[1];
+            ImportNode src = v[a];
+            int rb = rank[b];
+            double topShelf = top[rb] - 32;
+            double y0 = Math.min(topShelf, src.y), y1 = Math.max(topShelf, src.bottom());
+            double[] lx = {0}, rx = {0};
+            double cl = channelCost(true, src, y0, y1, channels, v, a, b, frames, n, lx);
+            double cr = channelCost(false, src, y0, y1, channels, v, a, b, frames, n, rx);
+            boolean left = cl < cr - 0.5 || (Math.abs(cl - cr) <= 0.5 && v[b].cx() < v[a].cx());
+            leftSide[e] = left;
+            double x = left ? lx[0] : rx[0];
+            channels.add(new double[]{left ? 1 : 0, x, y0, y1});
+            channelX[e] = x;
+            // полка над слоем цели: ближайший свободный уровень, не ниже чем 32 px над верхом слоя
+            double prevBottom = rb == 0 ? -1e9 : top[rb - 1] + thick[rb - 1];
+            int levels = Math.max(1, Math.min(3, (int) ((top[rb] - prevBottom - 38) / 8) + 1));
+            double tx = v[b].x + v[b].w / 2;
+            double lo = Math.min(x, tx), hi = Math.max(x, tx);
+            int level = -1;
+            for (int l = 0; l < levels && level < 0; l++) {
+                boolean busy = false;
+                for (double[] rec : shelves) {
+                    if ((int) rec[0] == rb && (int) rec[1] == l && rec[2] <= hi + 4 && rec[3] >= lo - 4) {
+                        busy = true;
+                        break;
+                    }
+                }
+                if (!busy) {
+                    level = l;
+                }
+            }
+            if (level < 0) {
+                level = levels - 1;
+            }
+            shelves.add(new double[]{rb, level, lo, hi});
+            shelfY[e] = topShelf - 8 * level;
+        }
+        assignSideAnchors(around, edges, v, fa, leftSide);
+        // входы возвратных связей в цель — сверху, вместе со входящими вперёд, по порядку подхода
+        for (int a = 0; a < n; a++) {
+            List<Integer> aroundIn = filter(in.get(a), around);
+            if (aroundIn.isEmpty()) {
+                continue;
+            }
+            List<Integer> all = new ArrayList<>(filter(in.get(a), forward));
+            all.addAll(aroundIn);
+            java.util.function.IntToDoubleFunction key = e -> around.contains(e) ? channelX[e] : port(v, edges.get(e)[0], fa[e]).getX();
+            all.sort(Comparator.comparingDouble(key::applyAsDouble));
+            for (int k = 0; k < all.size(); k++) {
+                int e = all.get(k);
+                ta[e] = diamond(v[a]) ? upper(spreadGroup(all, k, key, v[a].cx())) : new Point2D(spread(k, all.size()), 0);
+            }
+        }
+
         // ступенька в промежутке между слоями: пересекающиеся по x участки одного направления идут на разной высоте
         for (int r = 0; r < top.length; r++) {
             List<int[]> used = new ArrayList<>();      // [направление, lo, hi, цвет]
@@ -604,6 +696,9 @@ final class LayeredLayout {
                 }
             }
             es.sort(Comparator.comparingDouble(e -> Math.min(port(v, edges.get(e)[0], fa[e]).getX(), port(v, edges.get(e)[1], ta[e]).getX())));
+            // полка не должна выходить за промежуток между слоями: 26, 36, 46 px от низа слоя при зазоре 64
+            double gap = r + 1 < top.length ? top[r + 1] - (top[r] + thick[r]) : GAP_MAIN;
+            int colors = Math.max(1, Math.min(3, (int) ((gap - 40) / 10) + 1));
             for (int e : es) {
                 Point2D s = port(v, edges.get(e)[0], fa[e]), t = port(v, edges.get(e)[1], ta[e]);
                 double lo = Math.min(s.getX(), t.getX()), hi = Math.max(s.getX(), t.getX());
@@ -613,8 +708,9 @@ final class LayeredLayout {
                         color = Math.max(color, rec[3] + 1);
                     }
                 }
+                color = color % colors;
                 used.add(new int[]{dir, (int) Math.round(lo), (int) Math.round(hi), color});
-                double y = top[r] + thick[r] + 34 + 11 * color;
+                double y = top[r] + thick[r] + 26 + 10 * color;
                 links.get(e).points.addAll(List.of(new Point2D(s.getX(), y), new Point2D(t.getX(), y)));
             }
         }
@@ -631,63 +727,18 @@ final class LayeredLayout {
             } else {
                 fa[e] = new Point2D(0.5, 1);
                 ta[e] = new Point2D(0.5, 1);
-                double y = top[rank[a]] + thick[rank[a]] + 18;
+                double y = top[rank[a]] + thick[rank[a]] + 14;
                 links.get(e).points.addAll(List.of(new Point2D(v[a].cx(), y), new Point2D(v[b].cx(), y)));
             }
         }
 
-        // возвратные и дальние: канал слева или справа от всех узлов между слоями концов
-        Map<Integer, List<Integer>> atNode = new LinkedHashMap<>();
-        for (int e : around) {
-            atNode.computeIfAbsent(edges.get(e)[0], k -> new ArrayList<>()).add(e);
-            atNode.computeIfAbsent(edges.get(e)[1], k -> new ArrayList<>()).add(e);
-        }
-        boolean[] leftSide = new boolean[m];
-        for (int e : around) {
-            int a = edges.get(e)[0], b = edges.get(e)[1];
-            leftSide[e] = v[b].cx() < v[a].cx() - 1 || (Math.abs(v[b].cx() - v[a].cx()) <= 1 && v[b].x < v[a].x);
-        }
-        assignSideAnchors(around, edges, v, fa, ta, leftSide);
-        List<double[]> channels = new ArrayList<>();    // уже занятые каналы: [сторона, x, y0, y1]
+        // точки возвратных и дальних связей: выход сбоку → канал → полка над целью → вход сверху
         for (int e : around) {
             int a = edges.get(e)[0], b = edges.get(e)[1];
             Point2D s = port(v, a, fa[e]), t = port(v, b, ta[e]);
-            double y0 = Math.min(s.getY(), t.getY()), y1 = Math.max(s.getY(), t.getY());
-            double[] best = null;
-            for (boolean left : new boolean[]{true, false}) {
-                double x = clearX(v, v[a], v[b], left ? Math.min(s.getX(), t.getX()) - CHANNEL : Math.max(s.getX(), t.getX()) + CHANNEL, y0, y1, left, frames);
-                int crossings = 0;
-                for (int i = 0; i < n; i++) {
-                    ImportNode o = v[i];
-                    if (o == v[a] || o == v[b]) {
-                        continue;
-                    }
-                    if (crosses(o, s.getY(), s.getX(), x)) {
-                        crossings++;
-                    }
-                    if (crosses(o, t.getY(), t.getX(), x)) {
-                        crossings++;
-                    }
-                }
-                double cost = crossings * 10000 + (left ? Math.min(s.getX(), t.getX()) - x : x - Math.max(s.getX(), t.getX()));
-                if (best == null || cost < best[0]) {
-                    best = new double[]{cost, left ? 1 : 0, x};
-                }
-            }
-            boolean left = best[1] == 1;
-            leftSide[e] = left;
-            double x = best[2];
-            // параллельные каналы с общим диапазоном по высоте разводятся на шаг
-            for (double[] rec : channels.toArray(new double[0][])) {
-                if (rec[0] == best[1] && rec[3] >= y0 - 2 && rec[2] <= y1 + 2 && Math.abs(rec[1] - x) < 10) {
-                    x = rec[1] + (left ? -12 : 12);
-                }
-            }
-            channels.add(new double[]{best[1], x, y0, y1});
-            links.get(e).points.addAll(List.of(new Point2D(x, s.getY()), new Point2D(x, t.getY())));
+            links.get(e).points.addAll(List.of(new Point2D(channelX[e], s.getY()),
+                    new Point2D(channelX[e], shelfY[e]), new Point2D(t.getX(), shelfY[e])));
         }
-        assignSideAnchors(around, edges, v, fa, ta, leftSide);
-        refreshPoints(around, edges, links, v, fa, ta);
 
         // сама себе
         for (int e : loops) {
@@ -710,49 +761,106 @@ final class LayeredLayout {
         return o.y - 3 <= y && y <= o.bottom() + 3 && o.x < hi && o.right() > lo;
     }
 
-    /** После окончательного выбора сторон и якорей точки канала пересчитываются по новым высотам концов. */
-    private static void refreshPoints(List<Integer> around, List<int[]> edges, List<ImportLink> links, ImportNode[] v, Point2D[] fa, Point2D[] ta) {
-        for (int e : around) {
-            ImportLink link = links.get(e);
-            if (link.points.size() != 2) {
-                continue;
-            }
-            Point2D s = port(v, edges.get(e)[0], fa[e]), t = port(v, edges.get(e)[1], ta[e]);
-            double x = link.points.get(0).getX();
-            link.points.set(0, new Point2D(x, s.getY()));
-            link.points.set(1, new Point2D(x, t.getY()));
-        }
-    }
-
-    /** Якоря на боковых сторонах узлов: концы связей одной стороны разносятся по высоте соседнего конца. */
-    private static void assignSideAnchors(List<Integer> around, List<int[]> edges, ImportNode[] v, Point2D[] fa, Point2D[] ta, boolean[] leftSide) {
+    /** Якоря выхода на боковых сторонах узлов: связи одной стороны разносятся по высоте соседнего конца. */
+    private static void assignSideAnchors(List<Integer> around, List<int[]> edges, ImportNode[] v, Point2D[] fa, boolean[] leftSide) {
         for (int node = 0; node < v.length; node++) {
             for (boolean left : new boolean[]{true, false}) {
-                List<int[]> ends = new ArrayList<>();        // [связь, 0 — начало или 1 — конец, y другого конца]
+                List<int[]> ends = new ArrayList<>();        // [связь, y другого конца]
                 for (int e : around) {
                     if (leftSide[e] != left) {
                         continue;
                     }
                     int a = edges.get(e)[0], b = edges.get(e)[1];
                     if (a == node) {
-                        ends.add(new int[]{e, 0, (int) Math.round(v[b].cy())});
-                    }
-                    if (b == node) {
-                        ends.add(new int[]{e, 1, (int) Math.round(v[a].cy())});
+                        ends.add(new int[]{e, (int) Math.round(v[b].cy())});
                     }
                 }
-                ends.sort(Comparator.comparingInt(rec -> rec[2]));
+                ends.sort(Comparator.comparingInt(rec -> rec[1]));
                 for (int k = 0; k < ends.size(); k++) {
                     double t = diamond(v[node]) && ends.size() > 1 ? 0.2 + 0.6 * k / (ends.size() - 1) : spread(k, ends.size());
-                    Point2D anchor = diamond(v[node]) ? new Point2D(left ? 0 : 1, 0.5) : new Point2D(left ? 0 : 1, t);
-                    if (ends.get(k)[1] == 0) {
-                        fa[ends.get(k)[0]] = anchor;
-                    } else {
-                        ta[ends.get(k)[0]] = anchor;
-                    }
+                    fa[ends.get(k)[0]] = diamond(v[node]) ? new Point2D(left ? 0 : 1, 0.5) : new Point2D(left ? 0 : 1, t);
                 }
             }
         }
+    }
+
+    /** Стоимость канала сбоку: пересечения соседних блоков на выходе (штраф), затем длина выхода; x[0] — координата канала. */
+    private static double channelCost(boolean left, ImportNode src, double y0, double y1, List<double[]> channels,
+                                      ImportNode[] v, int a, int b, List<ImportNode> frames, int n, double[] x) {
+        double exit = left ? src.x : src.right(), cy = src.cy();
+        double cx = channelX(exit, cy, y0, y1, left, channels, v, a, b, frames);
+        x[0] = cx;
+        int crossings = 0;
+        for (int i = 0; i < n; i++) {
+            ImportNode o = v[i];
+            if (o == v[a] || o == v[b]) {
+                continue;
+            }
+            if (crosses(o, cy, exit, cx)) {
+                crossings++;
+            }
+        }
+        return crossings * 10000 + Math.abs(cx - exit);
+    }
+
+    /** Координата канала сбоку от всех узлов на участке [y0, y1], с разводкой от уже занятых каналов. */
+    private static double channelX(double exit, double cy, double y0, double y1, boolean left, List<double[]> channels,
+                                   ImportNode[] v, int a, int b, List<ImportNode> frames) {
+        double sign = left ? -1 : 1;
+        double best = Double.NaN, bestScore = Double.MAX_VALUE;
+        for (int k = 0; k < 70; k++) {
+            double d = 4 + 4 * k;
+            double cand = exit + sign * d;
+            double x = clearX(v, v[a], v[b], cand, y0, y1, left, frames);
+            if (Math.abs(x - cand) > 0.01) {
+                continue;               // место занято блоком
+            }
+            boolean busy = false;
+            for (double[] rec : channels) {
+                if (rec[0] == (left ? 1 : 0) && rec[3] >= y0 - 6 && rec[2] <= y1 + 6 && Math.abs(rec[1] - x) < 10) {
+                    busy = true;
+                    break;
+                }
+            }
+            if (busy) {
+                continue;
+            }
+            int crossings = 0;
+            for (ImportNode o : v) {
+                if (o == v[a] || o == v[b]) {
+                    continue;
+                }
+                if (crosses(o, cy, exit, x)) {
+                    crossings++;
+                }
+            }
+            double score = crossings * 10000 + d;
+            if (score < bestScore) {
+                bestScore = score;
+                best = x;
+            }
+            if (crossings == 0 && d >= CHANNEL) {
+                break;                  // ближайшее свободное место с нормальным отступом найдено
+            }
+        }
+        if (!Double.isNaN(best)) {
+            return best;
+        }
+        // запасной путь: отодвигаемся от уже занятых каналов в сторону от блока
+        double x = clearX(v, v[a], v[b], exit + sign * CHANNEL, y0, y1, left, frames);
+        for (int guard = 0; guard < 8; guard++) {
+            double was = x;
+            for (double[] rec : channels) {
+                if (rec[0] == (left ? 1 : 0) && rec[3] >= y0 - 6 && rec[2] <= y1 + 6 && Math.abs(rec[1] - x) < 10) {
+                    x = rec[1] + sign * 12;
+                }
+            }
+            if (x == was) {
+                break;
+            }
+            x = clearX(v, v[a], v[b], x, y0, y1, left, frames);
+        }
+        return x;
     }
 
     /** Прямая x канала: отодвигается от узлов, через которые прошла бы на своём участке по высоте. */
@@ -769,10 +877,10 @@ final class LayeredLayout {
         for (int guard = 0; changed && guard <= obstacles.size(); guard++) {
             changed = false;
             for (ImportNode o : obstacles) {
-                if (o == a || o == b || o.bottom() < y0 - 2 || o.y > y1 + 2) {
+                if (o == a || o.bottom() < y0 - 2 || o.y > y1 + 2) {
                     continue;
                 }
-                if (o.x < x + (left ? -1 : 1) && o.right() > x + (left ? -1 : 1)) {
+                if (o.x <= x && x <= o.right()) {
                     x = left ? o.x - CHANNEL : o.right() + CHANNEL;
                     changed = true;
                 }
@@ -834,46 +942,29 @@ final class LayeredLayout {
      * к краю холста.
      */
     static void chen(ImportModel model, boolean topDown) {
-        List<ImportNode> entities = new ArrayList<>(), diamonds = new ArrayList<>();
-        for (ImportNode node : model.nodes) {
-            (node.type.equals("Связь сущностей") ? diamonds : entities).add(node);
-        }
-        if (entities.isEmpty()) {
+        // все фигуры (сущности и ромбы) раскладываются слоями по графу связей: сущность — ромб — сущность
+        ImportNode[] v = model.nodes.toArray(new ImportNode[0]);
+        int n = v.length;
+        if (n == 0) {
             return;
         }
         boolean flip = !topDown;
         if (flip) {
-            for (ImportNode node : model.nodes) {
+            for (ImportNode node : v) {
                 transpose(node);
             }
         }
-        Map<ImportNode, Integer> index = new IdentityHashMap<>();
-        for (int i = 0; i < entities.size(); i++) {
-            index.put(entities.get(i), i);
-        }
-        // сущности по обе стороны каждого ромба
-        Map<ImportNode, List<ImportNode>> ends = new IdentityHashMap<>();
-        for (ImportNode d : diamonds) {
-            ends.put(d, new ArrayList<>());
-        }
-        for (ImportLink link : model.links) {
-            ImportNode a = model.node(link.from), b = model.node(link.to);
-            if (a == null || b == null) {
-                continue;
-            }
-            boolean da = a.type.equals("Связь сущностей"), db = b.type.equals("Связь сущностей");
-            ImportNode d = da ? a : db ? b : null, e = da ? b : a;
-            if (d != null && !(da && db) && ends.containsKey(d) && index.containsKey(e)) {
-                ends.get(d).add(e);
+        Map<String, Integer> index = new HashMap<>();
+        for (int i = 0; i < n; i++) {
+            if (v[i].id != null) {
+                index.put(v[i].id, i);
             }
         }
-        int n = entities.size();
         List<int[]> edges = new ArrayList<>();
-        for (ImportNode d : diamonds) {
-            List<ImportNode> pair = ends.get(d);
-            if (pair.size() >= 2) {
-                int from = index.get(pair.get(0)), to = index.get(pair.get(1));
-                edges.add(new int[]{from, to});
+        for (ImportLink link : model.links) {
+            Integer a = index.get(link.from), b = index.get(link.to);
+            if (a != null && b != null && !a.equals(b)) {
+                edges.add(new int[]{a, b});
             }
         }
         int[] rank = ranks(n, edges);
@@ -899,7 +990,6 @@ final class LayeredLayout {
             nbrs.get(e[0]).add(e[1]);
             nbrs.get(e[1]).add(e[0]);
         }
-        ImportNode[] v = entities.toArray(new ImportNode[0]);
         List<Cluster> none = new ArrayList<>();
         int[] group = new int[n];
         Arrays.fill(group, -1);
@@ -950,43 +1040,86 @@ final class LayeredLayout {
                 v[i].y = top[r] + (thick[r] - v[i].h) / 2;
             }
         }
-        // ромбы — между своими сущностями; при наложении отводятся вбок от направления связи
-        List<double[]> occupied = new ArrayList<>();
-        for (ImportNode e : entities) {
-            occupied.add(new double[]{e.x - 8, e.y - 8, e.right() + 8, e.bottom() + 8});
-        }
-        for (ImportNode d : diamonds) {
-            List<ImportNode> pair = ends.get(d);
-            if (pair.size() < 2) {
-                continue;
-            }
-            ImportNode a = pair.get(0), b = pair.get(1);
-            Point2D s = facing(a, b), t = facing(b, a);
-            double cx = (s.getX() + t.getX()) / 2, cy = (s.getY() + t.getY()) / 2;
-            double dx = t.getX() - s.getX(), dy = t.getY() - s.getY(), len = Math.hypot(dx, dy);
-            double px = len < 1 ? 0 : -dy / len, py = len < 1 ? 1 : dx / len;
-            double step = (Math.abs(px) * d.w + Math.abs(py) * d.h) / 2 + 12;
-            double bx = cx, by = cy;
-            for (int k = 1; k <= 9; k++) {
-                double shift = ((k + 1) / 2) * step * (k % 2 == 1 ? 1 : -1);
-                double tx = cx + px * shift, ty = cy + py * shift;
-                if (free(occupied, tx - d.w / 2, ty - d.h / 2, d.w, d.h)) {
-                    bx = tx;
-                    by = ty;
-                    break;
-                }
-            }
-            d.x = bx - d.w / 2;
-            d.y = by - d.h / 2;
-            occupied.add(new double[]{d.x - 6, d.y - 6, d.right() + 6, d.bottom() + 6});
-        }
         if (flip) {
-            for (ImportNode node : model.nodes) {
+            for (ImportNode node : v) {
                 transpose(node);
             }
         }
+        // прямые связи: концы — на обращённых друг к другу сторонах
         face(model);
+        // у ромба связи идут в разные вершины: каждая выбирает ближайшую к своей сущности
+        List<ImportNode> diamonds = new ArrayList<>();
+        for (ImportNode node : model.nodes) {
+            if (node.type.equals("Связь сущностей")) {
+                diamonds.add(node);
+            }
+        }
+        Point2D[] vertexAnchor = {new Point2D(0.5, 1), new Point2D(0.5, 0), new Point2D(0, 0.5), new Point2D(1, 0.5)};
+        double[][] vertexDir = {{0, 1}, {0, -1}, {-1, 0}, {1, 0}};
+        for (ImportNode d : diamonds) {
+            List<ImportLink> ls = new ArrayList<>();
+            List<ImportNode> others = new ArrayList<>();
+            for (ImportLink link : model.links) {
+                boolean from = d.id != null && d.id.equals(link.from), to = d.id != null && d.id.equals(link.to);
+                if (from == to) {
+                    continue;
+                }
+                ImportNode other = model.node(from ? link.to : link.from);
+                if (other == null || other == d) {
+                    continue;
+                }
+                ls.add(link);
+                others.add(other);
+            }
+            int count = Math.min(ls.size(), 4);
+            if (count == 2) {
+                ImportNode e1 = others.get(0), e2 = others.get(1);
+                double dx1 = e1.cx() - d.cx(), dy1 = e1.cy() - d.cy(), dx2 = e2.cx() - d.cx(), dy2 = e2.cy() - d.cy();
+                double[] sc1 = new double[4], sc2 = new double[4];
+                for (int q = 0; q < 4; q++) {
+                    sc1[q] = dx1 * vertexDir[q][0] + dy1 * vertexDir[q][1];
+                    sc2[q] = dx2 * vertexDir[q][0] + dy2 * vertexDir[q][1];
+                }
+                int v1 = 0, v2 = 1;
+                double best = -1e18;
+                for (int a = 0; a < 4; a++) {
+                    for (int b = 0; b < 4; b++) {
+                        if (a != b && sc1[a] + sc2[b] > best) {
+                            best = sc1[a] + sc2[b];
+                            v1 = a;
+                            v2 = b;
+                        }
+                    }
+                }
+                setAnchor(ls.get(0), d, vertexAnchor[v1]);
+                setAnchor(ls.get(1), d, vertexAnchor[v2]);
+            } else if (count > 2) {
+                boolean[] used = new boolean[4];
+                for (int k = 0; k < count; k++) {
+                    ImportNode e = others.get(k);
+                    double dx = e.cx() - d.cx(), dy = e.cy() - d.cy();
+                    int pick = -1;
+                    double best = -1e18;
+                    for (int q = 0; q < 4; q++) {
+                        if (!used[q] && dx * vertexDir[q][0] + dy * vertexDir[q][1] > best) {
+                            best = dx * vertexDir[q][0] + dy * vertexDir[q][1];
+                            pick = q;
+                        }
+                    }
+                    used[pick] = true;
+                    setAnchor(ls.get(k), d, vertexAnchor[pick]);
+                }
+            }
+        }
         model.normalize();
+    }
+
+    private static void setAnchor(ImportLink link, ImportNode node, Point2D anchor) {
+        if (node.id != null && node.id.equals(link.from)) {
+            link.fromAnchor = anchor;
+        } else {
+            link.toAnchor = anchor;
+        }
     }
 
     /** Точка на стороне узла, обращённой к другому узлу. */

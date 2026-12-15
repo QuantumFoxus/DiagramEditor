@@ -9,6 +9,8 @@ import java.util.Optional;
 import javax.imageio.ImageIO;
 
 import qfox.diagrameditor.controller.DiagramController;
+import qfox.diagrameditor.check.DiagramCheck;
+import qfox.diagrameditor.check.Issue;
 import qfox.diagrameditor.elementShapes.NotationShapes;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
 import qfox.diagrameditor.elementShapes.TextMetrics;
@@ -238,6 +240,34 @@ public class MainController implements CanvasListener {
         updateCanvas();
         showDiagram();
         return memento;
+    }
+
+    @FXML
+    private void onArrangeClicked(ActionEvent event) {
+        if (controller.getModel().getElements().isEmpty()) {
+            hintLabel.setText("Холст пуст: упорядочивать нечего.");
+            return;
+        }
+        List<Issue> issues = arrangeCurrent();
+        hintLabel.setText("Схема упорядочена. " + DiagramCheck.summary(issues));
+    }
+
+    /** Текущая модель диаграммы (для проверок и пакетных режимов). */
+    public qfox.diagrameditor.elements.Diagram getModel() {
+        return controller.getModel();
+    }
+
+    /**
+     * Упорядочивает текущую диаграмму по требованиям (зазоры, наконечники, якоря, маршруты, подписи)
+     * и возвращает находки проверки после упорядочивания. Действие отменяется как обычная правка.
+     */
+    public List<Issue> arrangeCurrent() {
+        controller.arrangeDiagram();
+        view.unselect();
+        applyDiagramFont();
+        updateCanvas();
+        showDiagram();
+        return DiagramCheck.check(controller.getModel());
     }
 
     @FXML

@@ -13,6 +13,8 @@ import javafx.scene.Scene;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 
+import qfox.diagrameditor.check.DiagramCheck;
+import qfox.diagrameditor.check.Issue;
 import qfox.diagrameditor.memento.HistoryManager;
 import qfox.diagrameditor.memento.Memento;
 
@@ -39,6 +41,14 @@ public class App extends Application {
         // пакетный импорт: --import <каталог> [--png] <файлы…> — каждый файл сохраняется в каталоге как <имя>.dia
         if (params.size() >= 3 && params.get(0).equals("--import")) {
             importAndExit((MainController) loader.getController(), params);
+        }
+        // пакетная проверка: --check <файлы.dia…> — отчёт по критериям, код возврата 1 при ошибках
+        if (params.size() >= 2 && params.get(0).equals("--check")) {
+            checkAndExit((MainController) loader.getController(), params);
+        }
+        // пакетное упорядочивание: --arrange <вход.dia> <выход.dia> [выход.png [масштаб]]
+        if (params.size() >= 3 && params.get(0).equals("--arrange")) {
+            arrangeAndExit((MainController) loader.getController(), params);
         }
     }
 
@@ -111,6 +121,65 @@ public class App extends Application {
 
     public static void main(String[] args) {
         launch(args);
+    }
+
+    /** Проверяет файлы диаграмм по критериям К1–К9 и печатает отчёт; код возврата 1, если есть ошибки. */
+    private void checkAndExit(MainController controller, List<String> params) {
+        PauseTransition pause = new PauseTransition(Duration.millis(400));
+        pause.setOnFinished(e -> {
+            int errors = 0, files = 0;
+            for (String name : params.subList(1, params.size())) {
+                File source = new File(name);
+                try {
+                    controller.openFile(source);
+                    List<Issue> issues = DiagramCheck.check(controller.getModel());
+                    System.out.println("=== " + source.getName());
+                    System.out.print(DiagramCheck.report(null, issues));
+                    errors += DiagramCheck.count(issues, Issue.Severity.ERROR);
+                    files++;
+                } catch (Exception ex) {
+                    System.out.println("ОШИБКА " + source.getName() + ": " + ex);
+                    errors++;
+                }
+            }
+            System.out.println("ПРОВЕРКА завершена: файлов " + files + ", ошибок " + errors);
+            System.exit(errors > 0 ? 1 : 0);
+        });
+        pause.play();
+    }
+
+    /**
+     * Упорядочивает диаграмму (как кнопка «Упорядочить»), сохраняет результат в .dia и, если задан рисунок,
+     * экспортирует PNG; затем печатает находки проверки после упорядочивания.
+     */
+    private void arrangeAndExit(MainController controller, List<String> params) {
+        File source = new File(params.get(1));
+        File target = new File(params.get(2));
+        File image = params.size() >= 4 ? new File(params.get(3)) : null;
+        double scale = params.size() >= 5 ? Double.parseDouble(params.get(4)) : 2;
+        PauseTransition pause = new PauseTransition(Duration.millis(400));
+        pause.setOnFinished(e -> {
+            try {
+                controller.openFile(source);
+                controller.arrangeCurrent();
+                new HistoryManager().saveToFile(controller.getModel().createMemento(), target);
+                if (image != null) {
+                    controller.exportPng(image, scale);
+                }
+                List<Issue> issues = DiagramCheck.check(controller.getModel());
+                System.out.println("Упорядочено: " + source.getName() + " -> " + target.getName() + "; " + DiagramCheck.summary(issues));
+                for (Issue issue : issues) {
+                    if (issue.getSeverity() == Issue.Severity.ERROR) {
+                        System.out.println("  " + issue);
+                    }
+                }
+            } catch (Exception ex) {
+                System.out.println("ОШИБКА " + source.getName() + ": " + ex);
+                ex.printStackTrace(System.out);
+            }
+            Platform.exit();
+        });
+        pause.play();
     }
 
 }

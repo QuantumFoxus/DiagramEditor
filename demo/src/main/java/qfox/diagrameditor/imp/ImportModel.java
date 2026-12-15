@@ -73,6 +73,7 @@ final class ImportModel {
     String name;
     String fontFamily = "Arial";
     double fontSize = 12;
+    String origin;                                         // "auto" — авто-раскладка, "source" — раскладка источника
     final List<ImportNode> nodes = new ArrayList<>();      // в порядке слоёв: раньше — ниже
     final List<ImportLink> links = new ArrayList<>();
     final Map<String, ImportNode> byId = new LinkedHashMap<>();
@@ -202,7 +203,7 @@ final class ImportModel {
                     link.texts.clone(), points, from, to, uv(link.fromAnchor), uv(link.toAnchor), link.offsets,
                     null, null));
         }
-        return new Memento(name, list, fontFamily, fontSize);
+        return new Memento(name, list, fontFamily, fontSize, origin);
     }
 
     private static double[] uv(Point2D anchor) {

@@ -113,6 +113,16 @@ public class TextShape extends RectangleShape {
         return padding;
     }
 
+    /** Выравнивание текста в поле: заданное или по умолчанию (по центру либо, для LeftAlign, в левый верх). */
+    public Pos getAlignment() {
+        return alignment != null ? alignment : (LeftAlign ? Pos.TOP_LEFT : Pos.CENTER);
+    }
+
+    /** Поворот надписи в градусах. */
+    public double getRotate() {
+        return rotate;
+    }
+
     public boolean isIsLeftAlign() {
         return LeftAlign;
     }

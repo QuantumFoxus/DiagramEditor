@@ -83,6 +83,7 @@
                 <Button onAction="#onSaveClicked" text="Сохранить" />
                 <Button onAction="#onLoadClicked" text="Загрузить" />
                 <Button onAction="#onImportClicked" text="Импорт…" />
+                <Button onAction="#onArrangeClicked" text="Упорядочить" />
                 <Button onAction="#onCreateClicked" text="Создать" />
                 <Button onAction="#onExportClicked" text="Экспорт в .png" />
                 <Label fx:id="hintLabel" style="-fx-text-fill: white;" text="Выберите элемент слева и щёлкните на холсте. Связь проведите мышью от узла к узлу." wrapText="true" HBox.hgrow="ALWAYS" />
