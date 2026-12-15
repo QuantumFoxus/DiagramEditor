@@ -15,17 +15,27 @@ public class Memento implements Serializable {
     private final Date date;
     private final String fontName;      // шрифт надписей; в старых файлах отсутствует
     private final double fontSize;      // 0 — по умолчанию
+    private final String origin;        // откуда схема: "auto" — авто-раскладка (Mermaid), "source" — раскладка источника; null — редактор
 
     public Memento(String name, List<ElementData> elementsData) {
         this(name, elementsData, null, 0);
     }
 
     public Memento(String name, List<ElementData> elementsData, String fontName, double fontSize) {
+        this(name, elementsData, fontName, fontSize, null);
+    }
+
+    public Memento(String name, List<ElementData> elementsData, String fontName, double fontSize, String origin) {
         this.name = name;
         this.elementsData = new ArrayList<>(elementsData);
         this.date = new Date();
         this.fontName = fontName;
         this.fontSize = fontSize;
+        this.origin = origin;
+    }
+
+    public String getOrigin() {
+        return origin;
     }
 
     public String getName() {

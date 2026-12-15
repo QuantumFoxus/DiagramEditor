@@ -197,6 +197,14 @@ public class DiagramConnector implements DiagramElement {
         invalidate();
     }
 
+    /** Убирает все промежуточные точки (маршрут снова строится автоматически). */
+    public void clearPoints() {
+        if (!points.isEmpty()) {
+            points.clear();
+            invalidate();
+        }
+    }
+
     /** Вставляет промежуточную точку на линию: ближе всего к заданной точке и по порядку вдоль линии. */
     public int insertPointAt(Point2D point) {
         List<Point2D> pts = route();
@@ -256,6 +264,22 @@ public class DiagramConnector implements DiagramElement {
     public void removePoint(int index) {
         points.remove(index);
         invalidate();
+    }
+
+    /** Убирает промежуточные точки, совпавшие с другой промежуточной точкой (при переносе точки на точку). */
+    public void removeDuplicatePoints() {
+        boolean changed = false;
+        for (int i = 0; i < points.size(); i++) {
+            for (int j = points.size() - 1; j > i; j--) {
+                if (points.get(i).distance(points.get(j)) < 0.01) {
+                    points.remove(j);
+                    changed = true;
+                }
+            }
+        }
+        if (changed) {
+            invalidate();
+        }
     }
 
     /** Расстояние от точки до ломаной. */

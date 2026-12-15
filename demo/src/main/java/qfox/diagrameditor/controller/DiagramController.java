@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.util.Arrays;
 
 import qfox.diagrameditor.command.AddElementCommand;
+import qfox.diagrameditor.command.ArrangeCommand;
 import qfox.diagrameditor.command.CommandInvoker;
 import qfox.diagrameditor.command.EditConnectorCommand;
 import qfox.diagrameditor.command.MoveElementCommand;
@@ -135,6 +136,20 @@ public class DiagramController {
         model.restore(memento);
         invoker.clear();
         System.out.println("Diagram imported");
+    }
+
+    /** Упорядочивает диаграмму по требованиям: блоки, связи и подписи расставляются автоматически (отменяется). */
+    public void arrangeDiagram() {
+        arrangeDiagram(0);
+    }
+
+    /** То же с выравниванием блоков по сетке с шагом grid (0 или 1 — без выравнивания). */
+    public void arrangeDiagram(double grid) {
+        if (model.getElements().isEmpty()) {
+            return;
+        }
+        invoker.executeCommand(new ArrangeCommand(model, grid));
+        System.out.println("Diagram arranged");
     }
 
     public boolean isUndoEmpty() {

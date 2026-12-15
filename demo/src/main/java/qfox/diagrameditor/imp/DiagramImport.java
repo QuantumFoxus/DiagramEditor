@@ -62,6 +62,9 @@ public final class DiagramImport {
                 case MODEL -> RecordModelImport.parse(text, fileName);
                 case MERMAID -> MermaidImport.parse(text, name);
             };
+            // запоминаем происхождение раскладки: у координатных форматов она задана источником,
+            // у Mermaid — построена автоматически
+            model.origin = format == Format.MERMAID ? "auto" : "source";
             return model.toMemento();
         } finally {
             TextShape.setDefaultFont(saved);

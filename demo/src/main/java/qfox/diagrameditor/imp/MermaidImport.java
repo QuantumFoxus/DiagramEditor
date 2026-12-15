@@ -12,7 +12,11 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import javafx.geometry.Point2D;
+
+import qfox.diagrameditor.arrange.OrthoRouter;
 import qfox.diagrameditor.elementShapes.LinkTextShape;
+import qfox.diagrameditor.elementShapes.ShapesFactory;
 import qfox.diagrameditor.elementShapes.TextMetrics;
 
 /** Импорт описаний Mermaid (.mmd): блок-схемы и построенные на их синтаксисе схемы — с автоматической раскладкой. */
@@ -269,6 +273,7 @@ final class MermaidImport {
         // связи
         List<int[]> indices = new ArrayList<>();
         List<ImportLink> layoutLinks = new ArrayList<>();
+        List<ImportLink> looseLinks = new ArrayList<>();
         List<String> order = new ArrayList<>(nodes.keySet());
         for (FlowEdge e : edges) {
             String from = e.from(), to = e.to();
@@ -306,6 +311,8 @@ final class MermaidImport {
             if (nodes.containsKey(from) && nodes.containsKey(to)) {
                 indices.add(new int[]{order.indexOf(from), order.indexOf(to)});
                 layoutLinks.add(link);
+            } else {
+                looseLinks.add(link);                   // конец — рамка группы: прокладывается отдельно
             }
         }
 
@@ -313,7 +320,6 @@ final class MermaidImport {
             LayeredLayout.chen(model, topDown);
             return model;
         }
-        double gap = topDown ? LayeredLayout.GAP_MAIN : labelGap(edges.stream().map(FlowEdge::label).toList());
         // группы нумеруются в порядке первого появления; связи между группами учитываются при выборе слоёв
         Map<String, Integer> groupIndex = new HashMap<>();
         for (String group : groupOf) {
@@ -342,6 +348,9 @@ final class MermaidImport {
                 groupEdges.add(new int[]{fromCluster, toCluster});
             }
         }
+        // рамки групп шире узлов на заголовок и поля, поэтому зазор между слоями с группами больше
+        double gap = (topDown ? LayeredLayout.GAP_MAIN : labelGap(edges.stream().map(FlowEdge::label).toList()))
+                + (groupEdges.isEmpty() ? 0 : 16);
         List<ImportNode> frames = LayeredLayout.layout(model.nodes, indices, layoutLinks, groupOf.toArray(new String[0]), topDown, gap, groupEdges);
         Map<String, String> byTitle = new HashMap<>();
         subgraphs.forEach((id, title) -> byTitle.put(title, id));
@@ -354,7 +363,45 @@ final class MermaidImport {
         }
         model.nodes.addAll(0, frames);
         LayeredLayout.face(model);
+        routeLoose(model, looseLinks);
         return model;
+    }
+
+    /**
+     * Прокладывает ортогональные связи, не попавшие в общую раскладку (например, к рамке группы):
+     * маршрут в обход блоков по сетке A*.
+     */
+    private static void routeLoose(ImportModel model, List<ImportLink> loose) {
+        for (ImportLink link : loose) {
+            ImportNode a = model.node(link.from), b = model.node(link.to);
+            if (a == null || b == null || a == b || link.fromAnchor == null || link.toAnchor == null
+                    || !link.points.isEmpty() || !ShapesFactory.isOrthogonal(link.type)) {
+                continue;
+            }
+            Point2D start = LayeredLayout.port(a, link.fromAnchor), end = LayeredLayout.port(b, link.toAnchor);
+            List<double[]> obstacles = new ArrayList<>();
+            for (ImportNode node : model.nodes) {
+                if (node == a || node == b || node.type.equals("Рамка")) {
+                    continue;
+                }
+                obstacles.add(new double[]{node.x - 8, node.y - 8, node.w + 16, node.h + 16});
+            }
+            List<Point2D> path = OrthoRouter.route(start, outward(link.fromAnchor), end, outward(link.toAnchor), obstacles, 14);
+            if (path != null) {
+                for (int k = 1; k < path.size() - 1; k++) {
+                    link.points.add(path.get(k));
+                }
+            }
+        }
+    }
+
+    /** Направление наружу от стороны узла по якорю (u, v). */
+    private static Point2D outward(Point2D anchor) {
+        double u = anchor.getX(), v = anchor.getY();
+        if (Math.abs(u - 0.5) >= Math.abs(v - 0.5)) {
+            return new Point2D(u >= 0.5 ? 1 : -1, 0);
+        }
+        return new Point2D(0, v >= 0.5 ? 1 : -1);
     }
 
     /**

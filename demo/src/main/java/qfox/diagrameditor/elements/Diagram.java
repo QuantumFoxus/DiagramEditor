@@ -15,6 +15,7 @@ public class Diagram {
     private String name;
     private String fontName;                        // шрифт надписей; null — по умолчанию
     private double fontSize;                        // 0 — по умолчанию
+    private String origin;                          // откуда схема: "auto", "source" или null (редактор)
     private List<DiagramElement> elements = new ArrayList<>();
     private static final DiagramElementFactory defaultFactory = new DiagramElementFactory();
 
@@ -56,6 +57,15 @@ public class Diagram {
         this.fontSize = fontSize;
     }
 
+    /** Откуда схема: "auto" — автоматическая раскладка (Mermaid), "source" — раскладка источника, null — редактор. */
+    public String getOrigin() {
+        return origin;
+    }
+
+    public void setOrigin(String origin) {
+        this.origin = origin;
+    }
+
     public Memento createMemento() {
         List<Memento.ElementData> dataList = new ArrayList<>();
         for (DiagramElement el : elements) {
@@ -89,13 +99,14 @@ public class Diagram {
                 ));
             }
         }
-        return new Memento(this.name, dataList, fontName, fontSize);
+        return new Memento(this.name, dataList, fontName, fontSize, origin);
     }
 
     public void restore(Memento memento) {
         this.name = memento.getName();
         this.fontName = memento.getFontName();
         this.fontSize = memento.getFontSize();
+        this.origin = memento.getOrigin();
         this.elements.clear();
 
         List<DiagramNode> nodes = new ArrayList<>();             // узел по номеру элемента в файле; null для связи

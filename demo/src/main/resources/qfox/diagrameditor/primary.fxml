@@ -39,7 +39,11 @@
     <center>
         <ScrollPane fx:id="canvasScroll" fitToHeight="false" fitToWidth="false" pannable="true">
             <content>
-                <Pane fx:id="canvasPane" prefHeight="9000" prefWidth="9000" style="-fx-background-color: white; -fx-border-color: black;" />
+                <Pane fx:id="canvasHost" prefHeight="13000.0" prefWidth="13000.0" style="-fx-background-color: #dddddd;">
+                    <children>
+                        <Pane fx:id="canvasPane" layoutX="2000.0" layoutY="2000.0" prefHeight="9000.0" prefWidth="9000.0" style="-fx-background-color: white; -fx-border-color: black;" />
+                    </children>
+                </Pane>
             </content>
         </ScrollPane>
     </center>
@@ -83,6 +87,7 @@
                 <Button onAction="#onSaveClicked" text="Сохранить" />
                 <Button onAction="#onLoadClicked" text="Загрузить" />
                 <Button onAction="#onImportClicked" text="Импорт…" />
+                <Button onAction="#onArrangeClicked" text="Упорядочить" />
                 <Button onAction="#onCreateClicked" text="Создать" />
                 <Button onAction="#onExportClicked" text="Экспорт в .png" />
                 <Label fx:id="hintLabel" style="-fx-text-fill: white;" text="Выберите элемент слева и щёлкните на холсте. Связь проведите мышью от узла к узлу." wrapText="true" HBox.hgrow="ALWAYS" />

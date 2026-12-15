@@ -1,0 +1,774 @@
+package qfox.diagrameditor.arrange;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import javafx.geometry.Point2D;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+
+import qfox.diagrameditor.check.CheckRules;
+import qfox.diagrameditor.elementShapes.ArrowShape;
+import qfox.diagrameditor.elementShapes.ConnectorStyle;
+import qfox.diagrameditor.elementShapes.LinkTextShape;
+import qfox.diagrameditor.elementShapes.NotationShapes;
+import qfox.diagrameditor.elementShapes.Shape;
+import qfox.diagrameditor.elementShapes.ShapesFactory;
+import qfox.diagrameditor.elementShapes.TextMetrics;
+import qfox.diagrameditor.elementShapes.TextShape;
+import qfox.diagrameditor.elements.Diagram;
+import qfox.diagrameditor.elements.DiagramConnector;
+import qfox.diagrameditor.elements.DiagramElement;
+import qfox.diagrameditor.elements.DiagramNode;
+import qfox.diagrameditor.imp.NodeFit;
+
+/**
+ * Упорядочивание диаграммы: расставляет части схемы по требованиям.
+ * <ul>
+ *   <li>фигуры подрастают, пока каждая надпись не поместится в своё поле (центр сохраняется);</li>
+ *   <li>блоки раздвигаются: зазор между соединёнными блоками — не меньше двух голов наконечника
+ *       (для встречных наконечников — их суммарная длина с запасом), между остальными — не меньше 24 px,
+ *       надписи отодвигаются от блоков;</li>
+ *   <li>рамки групп подстраиваются под свои узлы, группы раздвигаются как единое целое;</li>
+ *   <li>концы связей переходят на обращённые друг к другу стороны и распределяются по стороне
+ *       (шаг якорей — не меньше двух полуширин наконечника с запасом), у ромбов — на вершины;</li>
+ *   <li>ортогональные связи прокладываются в обход чужих блоков (A* по сетке препятствий);</li>
+ *   <li>подписи связей возвращаются в автоматическое положение и разводятся от блоков, наконечников
+ *       и других подписей.</li>
+ * </ul>
+ */
+public final class DiagramArrange {
+
+    private static final Set<String> FRAME_TYPES = Set.of("Рамка", "Пунктирная рамка", "Фрагмент",
+            "Раздел (горизонтальный)", "Раздел (вертикальный)", "Составное состояние");
+    private static final double PAD = 12;            // отступ от узлов до рамки группы
+    private static final double TITLE = 30;          // полоса заголовка рамки
+    private static final double STUB = 14;           // отступ линии от контура блока
+    private static final double CLEARANCE = 10;      // зазор от линии до чужих блоков
+    private static final double LABEL_CLEARANCE = 4; // зазор от линии до надписей на холсте
+    private static final double LABEL_GAP = 3;       // просвет между подписями связей
+    private static final double MAX_SHIFT = 48;      // насколько может сдвинуться подпись при разводке
+    private static final int ROUNDS = 6;
+    private static final int SEPARATE_ITERATIONS = 150;
+
+    private DiagramArrange() {
+    }
+
+    /** Упорядочивает диаграмму на месте; изменения обратимы (отмена через снимок модели). */
+    public static void arrange(Diagram diagram) {
+        arrange(diagram, 0);
+    }
+
+    /**
+     * Упорядочивает диаграмму на месте; gridSize > 1 — блоки и рамки выравниваются по сетке
+     * с этим шагом (размеры кратны шагу, положение — на узлах сетки).
+     */
+    public static void arrange(Diagram diagram, double gridSize) {
+        double grid = gridSize > 1 ? gridSize : 0;
+        List<DiagramNode> nodes = new ArrayList<>();
+        List<DiagramConnector> connectors = new ArrayList<>();
+        for (DiagramElement el : diagram.getElements()) {
+            if (el instanceof DiagramNode node) {
+                nodes.add(node);
+            } else if (el instanceof DiagramConnector connector) {
+                connectors.add(connector);
+            }
+        }
+        if (nodes.isEmpty()) {
+            return;
+        }
+        // 1. фигуры подрастают под текст
+        for (DiagramNode node : nodes) {
+            if (!FRAME_TYPES.contains(node.getType())) {
+                fitNode(node);
+            }
+        }
+        // 2. рамки-контейнеры и их состав
+        List<DiagramNode> containers = new ArrayList<>();
+        Map<DiagramNode, List<DiagramNode>> members = new IdentityHashMap<>();
+        for (DiagramNode frame : nodes) {
+            if (!FRAME_TYPES.contains(frame.getType())) {
+                continue;
+            }
+            List<DiagramNode> list = new ArrayList<>();
+            for (DiagramNode node : nodes) {
+                if (node != frame && !FRAME_TYPES.contains(node.getType()) && contains(frame, node)) {
+                    list.add(node);
+                }
+            }
+            if (!list.isEmpty()) {
+                containers.add(frame);
+                members.put(frame, list);
+            }
+        }
+        // 3. выравнивание по сетке и раздвижка блоков и рамок
+        if (grid > 0) {
+            for (DiagramNode node : nodes) {
+                snapNodeToGrid(node, grid);
+            }
+            refitFrames(members, grid);
+        }
+        for (int round = 0; round < ROUNDS; round++) {
+            boolean moved = separateBlocks(nodes, connectors, grid);
+            refitFrames(members, grid);
+            boolean units = separateUnits(nodes, connectors, containers, members, grid);
+            if (!moved && !units) {
+                break;
+            }
+            refitFrames(members, grid);
+        }
+        if (grid > 0) {
+            alignToCanvas(nodes, grid);
+        }
+        // 4. якоря на сторонах, маршруты, подписи
+        computeAnchors(nodes, connectors);
+        computeRoutes(nodes, connectors);
+        declutterLabels(nodes, connectors);
+        diagram.setOrigin(null);        // раскладка больше не исходная: требования проверяются строго
+    }
+
+    // ------------------------------------------------------------------ фигуры и текст
+
+    private static void fitNode(DiagramNode node) {
+        if (!TextMetrics.ready()) {
+            return;
+        }
+        Point2D before = node.getSize();
+        boolean label = isLabelNode(node);
+        Point2D after = NodeFit.fit(node, !label);
+        double dw = after.getX() - before.getX(), dh = after.getY() - before.getY();
+        if (Math.abs(dw) > 0.01 || Math.abs(dh) > 0.01) {
+            // центр фигуры остаётся на месте
+            Point2D pos = node.getPosition();
+            node.setPosition(new Point2D(pos.getX() - dw / 2, pos.getY() - dh / 2));
+        }
+    }
+
+    /** Выравнивает блок по сетке: размер вверх до кратного шагу, положение — к ближайшему узлу сетки. */
+    private static void snapNodeToGrid(DiagramNode node, double grid) {
+        Point2D size = node.getSize(), pos = node.getPosition();
+        if (!isLabelNode(node)) {
+            double w = Math.ceil(size.getX() / grid - 1e-9) * grid;
+            double h = Math.ceil(size.getY() / grid - 1e-9) * grid;
+            if (Math.abs(w - size.getX()) > 0.01 || Math.abs(h - size.getY()) > 0.01) {
+                node.setSize(new Point2D(w, h));
+            }
+        }
+        double x = Math.round(pos.getX() / grid) * grid;
+        double y = Math.round(pos.getY() / grid) * grid;
+        if (Math.abs(x - pos.getX()) > 0.01 || Math.abs(y - pos.getY()) > 0.01) {
+            node.setPosition(new Point2D(x, y));
+        }
+    }
+
+    /** Сдвигает всю схему кратным шагу сетки, если после раздвижки что-то ушло в отрицательные координаты. */
+    private static void alignToCanvas(List<DiagramNode> nodes, double grid) {
+        double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE;
+        for (DiagramNode node : nodes) {
+            minX = Math.min(minX, node.getPosition().getX());
+            minY = Math.min(minY, node.getPosition().getY());
+        }
+        if (minX == Double.MAX_VALUE) {
+            return;
+        }
+        double dx = minX < 0 ? Math.ceil(-minX / grid) * grid : 0;
+        double dy = minY < 0 ? Math.ceil(-minY / grid) * grid : 0;
+        if (dx == 0 && dy == 0) {
+            return;
+        }
+        for (DiagramNode node : nodes) {
+            Point2D p = node.getPosition();
+            node.setPosition(new Point2D(p.getX() + dx, p.getY() + dy));
+        }
+    }
+
+    // ------------------------------------------------------------------ раздвижка блоков
+
+    private interface Item {
+        double[] box();
+
+        void move(double dx, double dy);
+
+        boolean label();
+
+        boolean holds(DiagramNode node);
+    }
+
+    private static final class NodeItem implements Item {
+        final DiagramNode node;
+        final boolean label;
+
+        NodeItem(DiagramNode node) {
+            this.node = node;
+            this.label = isLabelNode(node);
+        }
+
+        @Override
+        public double[] box() {
+            return rect(node);
+        }
+
+        @Override
+        public void move(double dx, double dy) {
+            moveNode(node, dx, dy);
+        }
+
+        @Override
+        public boolean label() {
+            return label;
+        }
+
+        @Override
+        public boolean holds(DiagramNode n) {
+            return n == node;
+        }
+    }
+
+    private static final class UnitItem implements Item {
+        final List<DiagramNode> parts;
+
+        UnitItem(List<DiagramNode> parts) {
+            this.parts = parts;
+        }
+
+        @Override
+        public double[] box() {
+            double[] r = rect(parts.get(0));
+            double x0 = r[0], y0 = r[1], x1 = r[0] + r[2], y1 = r[1] + r[3];
+            for (int i = 1; i < parts.size(); i++) {
+                double[] q = rect(parts.get(i));
+                x0 = Math.min(x0, q[0]);
+                y0 = Math.min(y0, q[1]);
+                x1 = Math.max(x1, q[0] + q[2]);
+                y1 = Math.max(y1, q[1] + q[3]);
+            }
+            return new double[]{x0, y0, x1 - x0, y1 - y0};
+        }
+
+        @Override
+        public void move(double dx, double dy) {
+            for (DiagramNode p : parts) {
+                moveNode(p, dx, dy);
+            }
+        }
+
+        @Override
+        public boolean label() {
+            return false;
+        }
+
+        @Override
+        public boolean holds(DiagramNode n) {
+            return parts.contains(n);
+        }
+    }
+
+    private static boolean separateBlocks(List<DiagramNode> nodes, List<DiagramConnector> connectors, double grid) {
+        List<Item> items = new ArrayList<>();
+        for (DiagramNode node : nodes) {
+            if (!FRAME_TYPES.contains(node.getType())) {
+                items.add(new NodeItem(node));
+            }
+        }
+        return separate(items, connectors, grid);
+    }
+
+    private static boolean separateUnits(List<DiagramNode> nodes, List<DiagramConnector> connectors,
+                                         List<DiagramNode> containers, Map<DiagramNode, List<DiagramNode>> members,
+                                         double grid) {
+        List<Item> units = new ArrayList<>();
+        Set<DiagramNode> inUnit = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (DiagramNode frame : containers) {
+            List<DiagramNode> parts = new ArrayList<>();
+            parts.add(frame);
+            parts.addAll(members.get(frame));
+            inUnit.add(frame);
+            inUnit.addAll(members.get(frame));
+            units.add(new UnitItem(parts));
+        }
+        for (DiagramNode node : nodes) {
+            if (FRAME_TYPES.contains(node.getType()) || inUnit.contains(node)) {
+                continue;
+            }
+            units.add(new NodeItem(node));
+        }
+        return separate(units, connectors, grid);
+    }
+
+    /** Раздвигает элементы, пока зазор в каждой паре не станет не меньше требуемого. */
+    private static boolean separate(List<Item> items, List<DiagramConnector> connectors, double grid) {
+        boolean any = false;
+        for (int iter = 0; iter < SEPARATE_ITERATIONS; iter++) {
+            boolean changed = false;
+            for (int i = 0; i < items.size(); i++) {
+                for (int j = i + 1; j < items.size(); j++) {
+                    Item a = items.get(i), b = items.get(j);
+                    double need = requiredGap(a, b, connectors);
+                    if (need <= 0) {
+                        continue;
+                    }
+                    double[] ra = a.box(), rb = b.box();
+                    if (Rects.gap(ra, rb) + 0.01 >= need) {
+                        continue;
+                    }
+                    double gx = Math.max(0, Math.max(rb[0] - (ra[0] + ra[2]), ra[0] - (rb[0] + rb[2])));
+                    double gy = Math.max(0, Math.max(rb[1] - (ra[1] + ra[3]), ra[1] - (rb[1] + rb[3])));
+                    double caX = ra[0] + ra[2] / 2, caY = ra[1] + ra[3] / 2, cbX = rb[0] + rb[2] / 2, cbY = rb[1] + rb[3] / 2;
+                    double dx, dy;
+                    if (gx <= 0.001 && gy <= 0.001) {
+                        // блоки перекрываются: раздвигаем по оси меньшего перекрытия
+                        double penX = (ra[2] + rb[2]) / 2 - Math.abs(cbX - caX) + need;
+                        double penY = (ra[3] + rb[3]) / 2 - Math.abs(cbY - caY) + need;
+                        if (penX <= penY) {
+                            dx = (cbX >= caX ? 1 : -1) * penX;
+                            dy = 0;
+                        } else {
+                            dx = 0;
+                            dy = (cbY >= caY ? 1 : -1) * penY;
+                        }
+                    } else {
+                        double pushX = Math.sqrt(Math.max(0, need * need - gy * gy)) - gx;
+                        double pushY = Math.sqrt(Math.max(0, need * need - gx * gx)) - gy;
+                        if (pushX <= pushY) {
+                            dx = (cbX >= caX ? 1 : -1) * Math.max(0, pushX);
+                            dy = 0;
+                        } else {
+                            dx = 0;
+                            dy = (cbY >= caY ? 1 : -1) * Math.max(0, pushY);
+                        }
+                    }
+                    boolean aLabel = a.label(), bLabel = b.label();
+                    if (grid > 1) {
+                        // шаг раздвижки кратен сетке; правый сдвигается вправо, нижний — вниз:
+                        // порядок элементов не нарушается, поэтому раздвижка сходится без колебаний
+                        if (Math.abs(dx) > 1e-9) {
+                            double q = Math.ceil(Math.abs(dx) / grid - 1e-9) * grid;
+                            if (caX <= cbX) {
+                                b.move(q, 0);
+                            } else {
+                                a.move(q, 0);
+                            }
+                        } else if (Math.abs(dy) > 1e-9) {
+                            double q = Math.ceil(Math.abs(dy) / grid - 1e-9) * grid;
+                            if (caY <= cbY) {
+                                b.move(0, q);
+                            } else {
+                                a.move(0, q);
+                            }
+                        } else {
+                            continue;
+                        }
+                    } else {
+                        if (Math.abs(dx) + Math.abs(dy) < 1e-6) {
+                            continue;
+                        }
+                        double wa = aLabel && !bLabel ? 1 : !aLabel && bLabel ? 0 : 0.5;
+                        a.move(-dx * wa, -dy * wa);
+                        b.move(dx * (1 - wa), dy * (1 - wa));
+                    }
+                    changed = true;
+                    any = true;
+                }
+            }
+            if (!changed) {
+                break;
+            }
+        }
+        return any;
+    }
+
+    /** Сдвиг, округлённый вверх до кратного шагу сетки (по знаку). */
+    private static double quantize(double delta, double grid) {
+        if (Math.abs(delta) < 1e-9) {
+            return 0;
+        }
+        return Math.signum(delta) * Math.ceil(Math.abs(delta) / grid - 1e-9) * grid;
+    }
+
+    /** Требуемый зазор между элементами: для блоков — по наконечникам их связей, для надписей — небольшой. */
+    private static double requiredGap(Item a, Item b, List<DiagramConnector> connectors) {
+        if (a.label() && b.label()) {
+            return 4;
+        }
+        if (a.label() || b.label()) {
+            return 8;
+        }
+        double need = CheckRules.MIN_BLOCK_GAP;
+        for (DiagramConnector c : connectors) {
+            DiagramNode from = c.getFromElement() instanceof DiagramNode n ? n : null;
+            DiagramNode to = c.getToElement() instanceof DiagramNode n ? n : null;
+            if (from == null || to == null || from == to) {
+                continue;
+            }
+            if ((a.holds(from) && b.holds(to)) || (b.holds(from) && a.holds(to))) {
+                need = Math.max(need, linkGap(c));
+            }
+        }
+        return need;
+    }
+
+    /** Зазор, которого требует связь: 2 × голова наконечника; для встречных наконечников — их сумма с запасом. */
+    private static double linkGap(DiagramConnector c) {
+        ConnectorStyle style = ShapesFactory.connectorStyle(c.getType());
+        if (style == null) {
+            return 0;
+        }
+        double ls = CheckRules.headLength(style.start()), le = CheckRules.headLength(style.end());
+        double big = Math.max(ls, le);
+        if (big <= 0) {
+            return 0;
+        }
+        return ls > 0 && le > 0
+                ? Math.max(CheckRules.GAP_HEAD_FACTOR * big, ls + le + CheckRules.HEAD_SEPARATION)
+                : CheckRules.GAP_HEAD_FACTOR * big;
+    }
+
+    // ------------------------------------------------------------------ рамки групп
+
+    private static void refitFrames(Map<DiagramNode, List<DiagramNode>> members, double grid) {
+        double pad = grid > 1 ? Math.ceil(PAD / grid) * grid : PAD;
+        double titlePad = grid > 1 ? Math.ceil(TITLE / grid) * grid : TITLE;
+        double minW = grid > 1 ? Math.ceil(40 / grid) * grid : 40;
+        double minH = grid > 1 ? Math.ceil(60 / grid) * grid : 60;
+        Font bold = TextShape.getDefaultFont() == null ? null
+                : Font.font(TextShape.getDefaultFont().getFamily(), FontWeight.BOLD, TextShape.getDefaultFont().getSize());
+        for (Map.Entry<DiagramNode, List<DiagramNode>> e : members.entrySet()) {
+            DiagramNode frame = e.getKey();
+            List<DiagramNode> list = e.getValue();
+            if (list.isEmpty()) {
+                continue;
+            }
+            double x0 = Double.MAX_VALUE, y0 = Double.MAX_VALUE, x1 = -Double.MAX_VALUE, y1 = -Double.MAX_VALUE;
+            for (DiagramNode m : list) {
+                double[] r = rect(m);
+                x0 = Math.min(x0, r[0]);
+                y0 = Math.min(y0, r[1]);
+                x1 = Math.max(x1, r[0] + r[2]);
+                y1 = Math.max(y1, r[1] + r[3]);
+            }
+            String title = firstText(frame);
+            double titleW = 0;
+            if (!title.isBlank() && TextMetrics.ready() && bold != null) {
+                titleW = TextMetrics.width(title.replace('\n', ' '), bold, 6) + 4;
+            }
+            double w = Math.max(x1 - x0 + 2 * pad, titleW);
+            double h = (y1 - y0) + titlePad + pad;
+            if (grid > 1) {
+                w = Math.ceil(w / grid - 1e-9) * grid;
+                h = Math.ceil(h / grid - 1e-9) * grid;
+            }
+            frame.setPosition(new Point2D(x0 - pad, y0 - titlePad));
+            frame.setSize(new Point2D(Math.max(w, minW), Math.max(h, minH)));
+        }
+    }
+
+    // ------------------------------------------------------------------ якоря и стороны
+
+    private static void computeAnchors(List<DiagramNode> nodes, List<DiagramConnector> connectors) {
+        for (DiagramConnector c : connectors) {
+            while (!c.getPoints().isEmpty()) {
+                c.removePoint(0);
+            }
+            for (int i = 0; i < 3; i++) {
+                c.setLabelOffset(i, new Point2D(0, 0));
+            }
+        }
+        Map<DiagramNode, Integer> index = new IdentityHashMap<>();
+        for (int i = 0; i < nodes.size(); i++) {
+            index.put(nodes.get(i), i);
+        }
+        List<int[]> ends = new ArrayList<>();          // [номер узла, сторона, координата другого конца × 100, начало (1/0), номер связи]
+        for (int i = 0; i < connectors.size(); i++) {
+            DiagramConnector c = connectors.get(i);
+            DiagramNode a = c.getFromElement() instanceof DiagramNode n ? n : null;
+            DiagramNode b = c.getToElement() instanceof DiagramNode n ? n : null;
+            if (a == null || b == null || a == b) {
+                continue;
+            }
+            double dx = centerX(b) - centerX(a), dy = centerY(b) - centerY(a);
+            double rx = dx / Math.max(1, (a.getSize().getX() + b.getSize().getX()) / 2);
+            double ry = dy / Math.max(1, (a.getSize().getY() + b.getSize().getY()) / 2);
+            boolean horizontal = Math.abs(rx) >= Math.abs(ry);
+            int fs = horizontal ? (dx >= 0 ? 3 : 2) : (dy >= 0 ? 1 : 0);
+            int ts = horizontal ? (dx >= 0 ? 2 : 3) : (dy >= 0 ? 0 : 1);
+            ends.add(new int[]{index.get(a), fs, (int) Math.round((horizontal ? centerY(b) : centerX(b)) * 100), 1, i});
+            ends.add(new int[]{index.get(b), ts, (int) Math.round((horizontal ? centerY(a) : centerX(a)) * 100), 0, i});
+        }
+        Map<Long, List<int[]>> groups = new LinkedHashMap<>();
+        for (int[] e : ends) {
+            long key = ((long) e[0] << 4) | e[1];
+            groups.computeIfAbsent(key, k -> new ArrayList<>()).add(e);
+        }
+        for (Map.Entry<Long, List<int[]>> g : groups.entrySet()) {
+            List<int[]> list = g.getValue();
+            DiagramNode node = nodes.get(list.get(0)[0]);
+            int side = list.get(0)[1];
+            list.sort(Comparator.comparingInt(e -> e[2]));
+            int count = list.size();
+            boolean diamond = ShapesFactory.outlineOf(node.getType()) == NotationShapes.Outline.DIAMOND;
+            for (int k = 0; k < count; k++) {
+                int[] e = list.get(k);
+                Point2D anchor;
+                if (diamond) {
+                    anchor = switch (side) {
+                        case 0 -> new Point2D(0.5, 0);
+                        case 1 -> new Point2D(0.5, 1);
+                        case 2 -> new Point2D(0, 0.5);
+                        default -> new Point2D(1, 0.5);
+                    };
+                } else {
+                    double t = count == 1 ? 0.5 : 0.15 + 0.7 * k / (count - 1);
+                    anchor = switch (side) {
+                        case 0 -> new Point2D(t, 0);
+                        case 1 -> new Point2D(t, 1);
+                        case 2 -> new Point2D(0, t);
+                        default -> new Point2D(1, t);
+                    };
+                }
+                DiagramConnector c = connectors.get(e[4]);
+                if (e[3] == 1) {
+                    c.attachFrom(node, anchor);
+                } else {
+                    c.attachTo(node, anchor);
+                }
+            }
+        }
+        // самосвязь: петля справа от блока
+        for (DiagramConnector c : connectors) {
+            DiagramNode a = c.getFromElement() instanceof DiagramNode n ? n : null;
+            DiagramNode b = c.getToElement() instanceof DiagramNode n ? n : null;
+            if (a != null && a == b) {
+                c.attachFrom(a, new Point2D(1, 0.3));
+                c.attachTo(a, new Point2D(1, 0.7));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ маршруты
+
+    private static void computeRoutes(List<DiagramNode> nodes, List<DiagramConnector> connectors) {
+        for (DiagramConnector c : connectors) {
+            DiagramNode a = c.getFromElement() instanceof DiagramNode n ? n : null;
+            DiagramNode b = c.getToElement() instanceof DiagramNode n ? n : null;
+            if (a == null && b == null) {
+                continue;
+            }
+            c.clearPoints();                    // маршрут строится заново по новым якорям и блокам
+            if (a != null && a == b) {
+                double x = a.getPosition().getX() + a.getSize().getX() + 28;
+                double cy = centerY(a), h = a.getSize().getY();
+                c.addPoint(new Point2D(x, cy - 0.2 * h));
+                c.addPoint(new Point2D(x, cy + 0.2 * h));
+                continue;
+            }
+            if (!c.isOrthogonal()) {
+                continue;                       // прямая связь: один отрезок между якорями
+            }
+            Point2D start = c.startPoint(), end = c.endPoint();
+            Point2D outA = a == null ? new Point2D(0, 0) : outward(c.getFromAnchor());
+            Point2D outB = b == null ? new Point2D(0, 0) : outward(c.getToAnchor());
+            if (start == null || end == null || outA == null || outB == null) {
+                continue;
+            }
+            List<double[]> obstacles = new ArrayList<>();
+            for (DiagramNode n : nodes) {
+                if (FRAME_TYPES.contains(n.getType())) {
+                    continue;
+                }
+                double gap = n == a || n == b ? 4 : isLabelNode(n) ? LABEL_CLEARANCE : CLEARANCE;
+                obstacles.add(Rects.inflate(rect(n), gap));
+            }
+            List<Point2D> path = OrthoRouter.route(start, outA, end, outB, obstacles, STUB);
+            if (path != null) {
+                for (int k = 1; k < path.size() - 1; k++) {
+                    c.addPoint(path.get(k));
+                }
+            }
+        }
+    }
+
+    private static Point2D outward(Point2D anchor) {
+        if (anchor == null) {
+            return null;
+        }
+        double u = anchor.getX(), v = anchor.getY();
+        if (Math.abs(u - 0.5) >= Math.abs(v - 0.5)) {
+            return new Point2D(u >= 0.5 ? 1 : -1, 0);
+        }
+        return new Point2D(0, v >= 0.5 ? 1 : -1);
+    }
+
+    // ------------------------------------------------------------------ подписи связей
+
+    private static void declutterLabels(List<DiagramNode> nodes, List<DiagramConnector> connectors) {
+        if (!TextMetrics.ready()) {
+            return;
+        }
+        List<double[]> blocks = new ArrayList<>();
+        for (DiagramNode n : nodes) {
+            if (!FRAME_TYPES.contains(n.getType()) && !isLabelNode(n)) {
+                blocks.add(rect(n));
+            }
+        }
+        List<double[]> heads = new ArrayList<>();
+        for (DiagramConnector c : connectors) {
+            addHead(c, true, heads);
+            addHead(c, false, heads);
+        }
+        List<Object[]> labels = new ArrayList<>();          // [связь, номер подписи, прямоугольник]
+        for (DiagramConnector c : connectors) {
+            for (Shape s : c.getShape()) {
+                if (!(s instanceof LinkTextShape ts)) {
+                    continue;
+                }
+                String text = ts.getText();
+                if (text == null || text.isBlank()) {
+                    continue;
+                }
+                double w = LinkTextShape.widthOf(text), h = LinkTextShape.heightOf(text);
+                Point2D anchor = ts.getAnchor();
+                double x0 = anchor.getX() - (ts.getHAlign() == LinkTextShape.HAlign.LEFT ? 0
+                        : ts.getHAlign() == LinkTextShape.HAlign.CENTER ? w / 2 : w);
+                double y0 = anchor.getY() - (ts.getVAlign() == LinkTextShape.VAlign.TOP ? 0
+                        : ts.getVAlign() == LinkTextShape.VAlign.CENTER ? h / 2 : h);
+                labels.add(new Object[]{c, ts.getIndex(), new double[]{x0, y0, w, h}});
+            }
+        }
+        List<double[]> placed = new ArrayList<>();
+        for (Object[] label : labels) {
+            DiagramConnector c = (DiagramConnector) label[0];
+            int index = (Integer) label[1];
+            double[] box = (double[]) label[2];
+            double dx = 0, dy = 0;
+            if (!labelFree(box, blocks, placed, heads)) {
+                double w = box[2], h = box[3];
+                List<double[]> candidates = Arrays.asList(
+                        new double[]{0, -(h + 6)}, new double[]{0, h + 6},
+                        new double[]{-(w / 2 + 8), 0}, new double[]{w / 2 + 8, 0},
+                        new double[]{0, -2 * (h + 6)}, new double[]{0, 2 * (h + 6)},
+                        new double[]{-(w / 2 + 8), -(h + 6)}, new double[]{w / 2 + 8, -(h + 6)},
+                        new double[]{-(w / 2 + 8), h + 6}, new double[]{w / 2 + 8, h + 6},
+                        new double[]{-(w + 10), 0}, new double[]{w + 10, 0},
+                        new double[]{-(w / 2 + 8), -2 * (h + 6)}, new double[]{w / 2 + 8, -2 * (h + 6)},
+                        new double[]{0, -3 * (h + 6)}, new double[]{0, 3 * (h + 6)});
+                List<double[]> sorted = new ArrayList<>(candidates);
+                sorted.sort(Comparator.comparingDouble(v -> Math.abs(v[0]) + Math.abs(v[1])));
+                for (double[] candidate : sorted) {
+                    if (Math.abs(candidate[0]) > MAX_SHIFT || Math.abs(candidate[1]) > MAX_SHIFT) {
+                        continue;
+                    }
+                    double[] trial = {box[0] + candidate[0], box[1] + candidate[1], w, h};
+                    if (labelFree(trial, blocks, placed, heads)) {
+                        dx = candidate[0];
+                        dy = candidate[1];
+                        box = trial;
+                        break;
+                    }
+                }
+            }
+            if (dx != 0 || dy != 0) {
+                c.setLabelOffset(index, new Point2D(dx, dy));
+            }
+            placed.add(box);
+        }
+    }
+
+    private static boolean labelFree(double[] box, List<double[]> blocks, List<double[]> placed, List<double[]> heads) {
+        for (double[] b : blocks) {
+            if (Rects.overlap(box, b, -2)) {
+                return false;
+            }
+        }
+        for (double[] p : placed) {
+            if (Rects.gap(box, p) < LABEL_GAP) {
+                return false;
+            }
+        }
+        for (double[] h : heads) {
+            if (Rects.overlap(box, h, -1)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void addHead(DiagramConnector c, boolean start, List<double[]> heads) {
+        ConnectorStyle style = ShapesFactory.connectorStyle(c.getType());
+        if (style == null) {
+            return;
+        }
+        ArrowShape.HEAD_TYPES type = start ? style.start() : style.end();
+        double back = CheckRules.headLength(type), half = CheckRules.headHalfWidth(type);
+        if (back <= 0) {
+            return;
+        }
+        List<Point2D> r = c.route();
+        if (r.size() < 2) {
+            return;
+        }
+        Point2D tip = start ? r.get(0) : r.get(r.size() - 1);
+        Point2D prev = start ? r.get(1) : r.get(r.size() - 2);
+        double dx = tip.getX() - prev.getX(), dy = tip.getY() - prev.getY(), len = Math.hypot(dx, dy);
+        if (len < 1e-6) {
+            return;
+        }
+        double ux = dx / len, uy = dy / len, px = -uy, py = ux;
+        double cx = tip.getX() - ux * back / 2, cy = tip.getY() - uy * back / 2;
+        double hx = Math.abs(ux) * back / 2 + Math.abs(px) * half;
+        double hy = Math.abs(uy) * back / 2 + Math.abs(py) * half;
+        heads.add(new double[]{cx - hx, cy - hy, 2 * hx, 2 * hy});
+    }
+
+    // ------------------------------------------------------------------ вспомогательное
+
+    private static boolean isLabelNode(DiagramNode node) {
+        String type = node.getType();
+        return type.equals("Text") || type.startsWith("Текст");
+    }
+
+    private static double[] rect(DiagramNode node) {
+        Point2D p = node.getPosition(), s = node.getSize();
+        return new double[]{p.getX(), p.getY(), s.getX(), s.getY()};
+    }
+
+    private static boolean contains(DiagramNode frame, DiagramNode node) {
+        double fx = frame.getPosition().getX(), fy = frame.getPosition().getY();
+        double fw = frame.getSize().getX(), fh = frame.getSize().getY();
+        double cx = centerX(node), cy = centerY(node);
+        return cx >= fx && cx <= fx + fw && cy >= fy && cy <= fy + fh;
+    }
+
+    private static double centerX(DiagramNode node) {
+        return node.getPosition().getX() + node.getSize().getX() / 2;
+    }
+
+    private static double centerY(DiagramNode node) {
+        return node.getPosition().getY() + node.getSize().getY() / 2;
+    }
+
+    private static void moveNode(DiagramNode node, double dx, double dy) {
+        if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) {
+            return;
+        }
+        node.setPosition(new Point2D(node.getPosition().getX() + dx, node.getPosition().getY() + dy));
+    }
+
+    private static String firstText(DiagramNode node) {
+        String[] texts = node.getTexts();
+        if (texts != null) {
+            for (String t : texts) {
+                if (t != null && !t.isBlank()) {
+                    return t;
+                }
+            }
+        }
+        return "";
+    }
+}

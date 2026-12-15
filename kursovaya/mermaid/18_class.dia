@@ -1,0 +1,658 @@
+{
+  "name": "18_class",
+  "elementsData": [
+    {
+      "type": "UML Class 2 fields",
+      "posX": 228.0,
+      "posY": 24.0,
+      "sizeX": 171.0,
+      "sizeY": 190.0,
+      "texts": [
+        "«controller» RequestController",
+        "",
+        "+ list(filter): Model\n+ assign(form)\n+ close(form)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 488.0,
+      "posY": 24.0,
+      "sizeX": 148.0,
+      "sizeY": 190.0,
+      "texts": [
+        "«controller» UnitController",
+        "",
+        "+ list(filter): Model\n+ move(form)\n+ prepareWriteOff(id)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 24.0,
+      "posY": 24.0,
+      "sizeX": 157.0,
+      "sizeY": 190.0,
+      "texts": [
+        "«controller» StockController",
+        "",
+        "+ parts(filter): Model\n+ receive(form)\n+ purchase(form)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 241.5,
+      "posY": 278.0,
+      "sizeX": 148.0,
+      "sizeY": 190.0,
+      "texts": [
+        "«service» RequestService",
+        "- requestRepository\n- stockService",
+        "+ assign(cmd)\n+ close(cmd): Result\n+ postpone(id)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 523.0,
+      "posY": 278.0,
+      "sizeX": 135.0,
+      "sizeY": 190.0,
+      "texts": [
+        "«service» UnitService",
+        "- unitRepository",
+        "+ register(cmd)\n+ move(cmd)\n+ prepareWriteOff(cmd)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 143.5,
+      "posY": 532.0,
+      "sizeX": 143.0,
+      "sizeY": 190.0,
+      "texts": [
+        "«service» StockService",
+        "- partRepository",
+        "+ receive(cmd)\n+ issue(partId, qty)\n+ createPurchase(id, qty)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 326.5,
+      "posY": 532.0,
+      "sizeX": 173.0,
+      "sizeY": 190.0,
+      "texts": [
+        "«interface» RequestRepository",
+        "",
+        "+ findByStatus(status)\n+ findByNumber(n)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 539.5,
+      "posY": 532.0,
+      "sizeX": 152.0,
+      "sizeY": 190.0,
+      "texts": [
+        "«interface» UnitRepository",
+        "",
+        "+ findByTypeIdAndStatus()\n+ findByInventoryNumber()"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 135.0,
+      "posY": 818.5,
+      "sizeX": 159.0,
+      "sizeY": 190.0,
+      "texts": [
+        "«interface» StockRepository",
+        "",
+        "+ findByCatalogNumber()\n+ findBelowMinimum()"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 419.0,
+      "posY": 786.0,
+      "sizeX": 100.0,
+      "sizeY": 255.0,
+      "texts": [
+        "«entity» Request",
+        "- number: Long\n- status: Status\n- dueAt: Instant",
+        "+ close(): void"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 470.0,
+      "posY": 1112.5,
+      "sizeX": 145.0,
+      "sizeY": 175.0,
+      "texts": [
+        "«entity» Unit",
+        "- inventoryNumber: String\n- status: UnitStatus\n- location: String",
+        ""
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 160.5,
+      "posY": 1105.0,
+      "sizeX": 108.0,
+      "sizeY": 190.0,
+      "texts": [
+        "«entity» SparePart",
+        "- stockQty: int\n- minQty: int",
+        "+ issue(qty): void"
+      ]
+    },
+    {
+      "type": "UML Direct Association",
+      "posX": 313.5,
+      "posY": 214.0,
+      "sizeX": 2.0,
+      "sizeY": 64.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          313.5,
+          240.0
+        ],
+        [
+          315.5,
+          240.0
+        ]
+      ],
+      "fromIndex": 0,
+      "toIndex": 3,
+      "fromAnchor": [
+        0.5,
+        1.0
+      ],
+      "toAnchor": [
+        0.5,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "UML Direct Association",
+      "posX": 562.0,
+      "posY": 214.0,
+      "sizeX": 28.5,
+      "sizeY": 64.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          562.0,
+          240.0
+        ],
+        [
+          590.5,
+          240.0
+        ]
+      ],
+      "fromIndex": 1,
+      "toIndex": 4,
+      "fromAnchor": [
+        0.5,
+        1.0
+      ],
+      "toAnchor": [
+        0.5,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "UML Direct Association",
+      "posX": 181.0,
+      "posY": 119.0,
+      "sizeX": -16.05000000000001,
+      "sizeY": 413.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          185.0,
+          119.0
+        ],
+        [
+          185.0,
+          500.0
+        ],
+        [
+          165.0,
+          500.0
+        ]
+      ],
+      "fromIndex": 2,
+      "toIndex": 5,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.15,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "UML Direct Association",
+      "posX": 367.3,
+      "posY": 468.0,
+      "sizeX": 45.69999999999999,
+      "sizeY": 64.0,
+      "texts": [
+        "использует",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          367.5,
+          494.0
+        ],
+        [
+          413.0,
+          494.0
+        ]
+      ],
+      "fromIndex": 3,
+      "toIndex": 6,
+      "fromAnchor": [
+        0.85,
+        1.0
+      ],
+      "toAnchor": [
+        0.5,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "UML Direct Association",
+      "posX": 590.5,
+      "posY": 468.0,
+      "sizeX": 25.0,
+      "sizeY": 64.0,
+      "texts": [
+        "использует",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          590.5,
+          494.0
+        ],
+        [
+          615.5,
+          494.0
+        ]
+      ],
+      "fromIndex": 4,
+      "toIndex": 7,
+      "fromAnchor": [
+        0.5,
+        1.0
+      ],
+      "toAnchor": [
+        0.5,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "UML Direct Association",
+      "posX": 215.0,
+      "posY": 722.0,
+      "sizeX": -0.5,
+      "sizeY": 96.5,
+      "texts": [
+        "использует",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          215.0,
+          748.0
+        ],
+        [
+          214.5,
+          748.0
+        ]
+      ],
+      "fromIndex": 5,
+      "toIndex": 8,
+      "fromAnchor": [
+        0.5,
+        1.0
+      ],
+      "toAnchor": [
+        0.5,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "UML Direct Association",
+      "posX": 263.7,
+      "posY": 468.0,
+      "sizeX": 1.3500000000000227,
+      "sizeY": 64.0,
+      "texts": [
+        "списание запчастей",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          264.0,
+          494.0
+        ],
+        [
+          265.0,
+          494.0
+        ]
+      ],
+      "fromIndex": 3,
+      "toIndex": 5,
+      "fromAnchor": [
+        0.15,
+        1.0
+      ],
+      "toAnchor": [
+        0.85,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 413.0,
+      "posY": 722.0,
+      "sizeX": 56.0,
+      "sizeY": 64.0,
+      "texts": [
+        "управляет",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          413.0,
+          748.0
+        ],
+        [
+          469.0,
+          748.0
+        ]
+      ],
+      "fromIndex": 6,
+      "toIndex": 9,
+      "fromAnchor": [
+        0.5,
+        1.0
+      ],
+      "toAnchor": [
+        0.5,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 539.5,
+      "posY": 627.0,
+      "sizeX": 53.75,
+      "sizeY": 485.5,
+      "texts": [
+        "управляет",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          535.5,
+          627.0
+        ],
+        [
+          535.5,
+          1073.0
+        ],
+        [
+          593.0,
+          1073.0
+        ]
+      ],
+      "fromIndex": 7,
+      "toIndex": 10,
+      "fromAnchor": [
+        0.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.85,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 214.5,
+      "posY": 1008.5,
+      "sizeX": 0.0,
+      "sizeY": 96.5,
+      "texts": [
+        "управляет",
+        "",
+        ""
+      ],
+      "points": [],
+      "fromIndex": 8,
+      "toIndex": 11,
+      "fromAnchor": [
+        0.5,
+        1.0
+      ],
+      "toAnchor": [
+        0.5,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "UML Direct Association",
+      "posX": 469.0,
+      "posY": 1041.0,
+      "sizeX": 22.75,
+      "sizeY": 71.5,
+      "texts": [
+        "",
+        "*",
+        "1"
+      ],
+      "points": [
+        [
+          469.0,
+          1067.0
+        ],
+        [
+          491.5,
+          1067.0
+        ]
+      ],
+      "fromIndex": 9,
+      "toIndex": 10,
+      "fromAnchor": [
+        0.5,
+        1.0
+      ],
+      "toAnchor": [
+        0.15,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    }
+  ],
+  "date": "2026-12-15 17:25:37",
+  "fontName": "Arial",
+  "fontSize": 12.0,
+  "origin": "auto"
+}

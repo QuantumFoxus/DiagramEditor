@@ -1,0 +1,1110 @@
+{
+  "name": "23_erd_physical",
+  "elementsData": [
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 24.0,
+      "posY": 499.5,
+      "sizeX": 220.0,
+      "sizeY": 112.0,
+      "texts": [
+        "department",
+        "id: bigserial  PK\nname: varchar (NOT NULL, до 150)"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 24.0,
+      "posY": 43.5,
+      "sizeX": 220.0,
+      "sizeY": 112.0,
+      "texts": [
+        "role",
+        "id: bigserial  PK\nname: varchar (UNIQUE, до 50)\ndescription: varchar (до 250)"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 372.0,
+      "posY": 242.5,
+      "sizeX": 220.0,
+      "sizeY": 135.0,
+      "texts": [
+        "employee",
+        "id: bigserial  PK\ndepartment_id: bigint  FK\nfull_name: varchar (до 150)\nposition: varchar (до 100)\nemail: varchar (до 150)"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 719.5,
+      "posY": 39.5,
+      "sizeX": 220.0,
+      "sizeY": 120.0,
+      "texts": [
+        "app_user",
+        "id: bigserial  PK\nemployee_id: bigint  FK\nrole_id: bigint  FK\nlogin: varchar (UNIQUE, до 50)\npassword_hash: varchar (хеш, до 100)\nis_active: boolean"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 24.0,
+      "posY": 195.5,
+      "sizeX": 220.0,
+      "sizeY": 112.0,
+      "texts": [
+        "status",
+        "id: bigserial  PK\ncode: varchar (UNIQUE, до 20)\nname: varchar (до 50)\nis_final: boolean"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 24.0,
+      "posY": 347.5,
+      "sizeX": 220.0,
+      "sizeY": 112.0,
+      "texts": [
+        "category",
+        "id: bigserial  PK\nname: varchar (до 100)\nsla_hours: int (NOT NULL)"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 1067.5,
+      "posY": 264.5,
+      "sizeX": 220.0,
+      "sizeY": 210.0,
+      "texts": [
+        "request",
+        "id: bigserial  PK\nnumber: bigint (UNIQUE)\ncreated_at: timestamp\ncategory_id: bigint  FK\nstatus_id: bigint  FK\nunit_id: bigint  FK\nrequester_id: bigint  FK\nassignee_id: bigint  FK\ndescription: text\ndue_at: timestamp"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 1415.5,
+      "posY": 167.0,
+      "sizeX": 220.0,
+      "sizeY": 135.0,
+      "texts": [
+        "request_history",
+        "id: bigserial  PK\nrequest_id: bigint  FK\nauthor_id: bigint  FK\nstatus_id: bigint  FK\nchanged_at: timestamp\ncomment: text"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 372.0,
+      "posY": 417.5,
+      "sizeX": 220.0,
+      "sizeY": 120.0,
+      "texts": [
+        "unit",
+        "id: bigserial  PK\ninventory_number: varchar (UNIQUE, до 40)\nunit_type_id: bigint  FK\nstatus: varchar (до 20)\nlocation: varchar (до 150)\npurchased_on: date"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 719.5,
+      "posY": 199.5,
+      "sizeX": 220.0,
+      "sizeY": 120.0,
+      "texts": [
+        "unit_event",
+        "id: bigserial  PK\nunit_id: bigint  FK\nrequest_id: bigint  FK\nevent_type: varchar (до 20)\nevent_date: date\ndescription: text"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 24.0,
+      "posY": 903.5,
+      "sizeX": 220.0,
+      "sizeY": 120.0,
+      "texts": [
+        "spare_part",
+        "id: bigserial  PK\ncatalog_number: varchar (до 60)\nname: varchar (до 150)\nstock_qty: int (>= 0)\nmin_qty: int\nprice: numeric (12,2)"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 1415.5,
+      "posY": 591.5,
+      "sizeX": 220.0,
+      "sizeY": 150.0,
+      "texts": [
+        "stock_operation",
+        "id: bigserial  PK\nspare_part_id: bigint  FK\nrequest_id: bigint  FK\noperation: varchar (приход/расход)\nquantity: int (> 0)\nsupplier: varchar (до 150)\ninvoice: varchar (до 50)\ncreated_at: timestamp"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 719.5,
+      "posY": 359.5,
+      "sizeX": 220.0,
+      "sizeY": 165.0,
+      "texts": [
+        "write_off_act",
+        "id: bigserial  PK\nunit_id: bigint  FK\nprepared_by: bigint  FK\napproved_by: bigint  FK\nreason: text\nstatus: varchar (до 20)\nprepared_on: date"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 24.0,
+      "posY": 751.5,
+      "sizeX": 220.0,
+      "sizeY": 112.0,
+      "texts": [
+        "maintenance_template",
+        "id: bigserial  PK\nunit_type_id: bigint  FK\nname: varchar (до 150)\nperiod_months: int"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 719.5,
+      "posY": 567.5,
+      "sizeX": 220.0,
+      "sizeY": 150.0,
+      "texts": [
+        "maintenance_job",
+        "id: bigserial  PK\ntemplate_id: bigint  FK\nunit_id: bigint  FK\nplanned_on: date\nexecuted_on: date\nengineer_id: bigint  FK\ncomment: text"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 372.0,
+      "posY": 888.5,
+      "sizeX": 220.0,
+      "sizeY": 150.0,
+      "texts": [
+        "purchase_request",
+        "id: bigserial  PK\nspare_part_id: bigint  FK\nrequest_id: bigint  FK\nquantity: int\nsupplier: varchar (до 150)\nstatus: varchar (до 20)\ncreated_at: date"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 1415.5,
+      "posY": 342.0,
+      "sizeX": 220.0,
+      "sizeY": 112.0,
+      "texts": [
+        "attachment",
+        "id: bigserial  PK\nrequest_id: bigint  FK\nfile_name: varchar (до 200)\nsize: bigint"
+      ]
+    },
+    {
+      "type": "Сущность с атрибутами",
+      "posX": 1067.5,
+      "posY": 24.5,
+      "sizeX": 220.0,
+      "sizeY": 150.0,
+      "texts": [
+        "audit_log",
+        "id: bigserial  PK\nuser_id: bigint  FK\naction: varchar (до 50)\nentity: varchar (до 50)\nentity_id: bigint\ncreated_at: timestamp"
+      ]
+    },
+    {
+      "type": "Сущность",
+      "posX": 54.0,
+      "posY": 651.5,
+      "sizeX": 160.0,
+      "sizeY": 60.0,
+      "texts": [
+        "unit_type"
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 244.0,
+      "posY": 555.5,
+      "sizeX": 128.0,
+      "sizeY": -245.5,
+      "texts": [
+        "включает",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          270.0,
+          555.5
+        ],
+        [
+          270.0,
+          310.0
+        ]
+      ],
+      "fromIndex": 0,
+      "toIndex": 2,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 134.0,
+      "posY": 155.5,
+      "sizeX": 585.5,
+      "sizeY": -98.0,
+      "texts": [
+        "назначается",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          134.0,
+          159.5
+        ],
+        [
+          687.5,
+          159.5
+        ],
+        [
+          687.5,
+          57.5
+        ]
+      ],
+      "fromIndex": 1,
+      "toIndex": 3,
+      "fromAnchor": [
+        0.5,
+        1.0
+      ],
+      "toAnchor": [
+        0.0,
+        0.15
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..1",
+      "posX": 592.0,
+      "posY": 310.0,
+      "sizeX": 127.5,
+      "sizeY": -168.5,
+      "texts": [
+        "имеет",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          618.0,
+          310.0
+        ],
+        [
+          618.0,
+          141.5
+        ]
+      ],
+      "fromIndex": 2,
+      "toIndex": 3,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.0,
+        0.85
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 939.5,
+      "posY": 141.5,
+      "sizeX": 128.0,
+      "sizeY": 154.5,
+      "texts": [
+        "подаёт, исполняет",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          965.5,
+          141.5
+        ],
+        [
+          965.5,
+          296.0
+        ]
+      ],
+      "fromIndex": 3,
+      "toIndex": 6,
+      "fromAnchor": [
+        1.0,
+        0.85
+      ],
+      "toAnchor": [
+        0.0,
+        0.15
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 829.5,
+      "posY": 159.5,
+      "sizeX": 586.0,
+      "sizeY": 27.75,
+      "texts": [
+        "автор",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          829.5,
+          175.5
+        ],
+        [
+          1383.5,
+          175.5
+        ],
+        [
+          1383.5,
+          187.5
+        ]
+      ],
+      "fromIndex": 3,
+      "toIndex": 7,
+      "fromAnchor": [
+        0.5,
+        1.0
+      ],
+      "toAnchor": [
+        0.0,
+        0.15
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 939.5,
+      "posY": 57.5,
+      "sizeX": 128.0,
+      "sizeY": 42.0,
+      "texts": [
+        "действия",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          965.5,
+          57.5
+        ],
+        [
+          965.5,
+          99.5
+        ]
+      ],
+      "fromIndex": 3,
+      "toIndex": 17,
+      "fromAnchor": [
+        1.0,
+        0.15
+      ],
+      "toAnchor": [
+        0.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 134.0,
+      "posY": 347.5,
+      "sizeX": 933.5,
+      "sizeY": 46.5,
+      "texts": [
+        "относится к",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          134.0,
+          191.5
+        ],
+        [
+          1035.5,
+          191.5
+        ],
+        [
+          1035.5,
+          394.0
+        ]
+      ],
+      "fromIndex": 5,
+      "toIndex": 6,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.0,
+        0.6166666666666666
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 134.0,
+      "posY": 195.5,
+      "sizeX": 933.5,
+      "sizeY": 149.5,
+      "texts": [
+        "имеет статус",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          134.0,
+          179.5
+        ],
+        [
+          1027.5,
+          179.5
+        ],
+        [
+          1027.5,
+          345.0
+        ]
+      ],
+      "fromIndex": 4,
+      "toIndex": 6,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.0,
+        0.3833333333333333
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 482.0,
+      "posY": 537.5,
+      "sizeX": 585.5,
+      "sizeY": -94.5,
+      "texts": [
+        "по единице ВС",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          482.0,
+          541.5
+        ],
+        [
+          1019.5,
+          541.5
+        ],
+        [
+          1019.5,
+          443.0
+        ]
+      ],
+      "fromIndex": 8,
+      "toIndex": 6,
+      "fromAnchor": [
+        0.5,
+        1.0
+      ],
+      "toAnchor": [
+        0.0,
+        0.8499999999999999
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 1287.5,
+      "posY": 296.0,
+      "sizeX": 128.0,
+      "sizeY": -14.25,
+      "texts": [
+        "история",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1313.5,
+          296.0
+        ],
+        [
+          1313.5,
+          282.0
+        ]
+      ],
+      "fromIndex": 6,
+      "toIndex": 7,
+      "fromAnchor": [
+        1.0,
+        0.15
+      ],
+      "toAnchor": [
+        0.0,
+        0.85
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 1287.5,
+      "posY": 369.5,
+      "sizeX": 128.0,
+      "sizeY": 28.5,
+      "texts": [
+        "вложения",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1313.5,
+          369.5
+        ],
+        [
+          1313.5,
+          398.0
+        ]
+      ],
+      "fromIndex": 6,
+      "toIndex": 16,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 1287.5,
+      "posY": 443.0,
+      "sizeX": 128.0,
+      "sizeY": 171.0,
+      "texts": [
+        "расход",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1313.5,
+          443.0
+        ],
+        [
+          1313.5,
+          614.0
+        ]
+      ],
+      "fromIndex": 6,
+      "toIndex": 11,
+      "fromAnchor": [
+        1.0,
+        0.85
+      ],
+      "toAnchor": [
+        0.0,
+        0.15
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 214.0,
+      "posY": 681.5,
+      "sizeX": 158.0,
+      "sizeY": -204.0,
+      "texts": [
+        "тип",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          280.0,
+          681.5
+        ],
+        [
+          280.0,
+          477.5
+        ]
+      ],
+      "fromIndex": 18,
+      "toIndex": 8,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 592.0,
+      "posY": 435.5,
+      "sizeX": 127.5,
+      "sizeY": -176.0,
+      "texts": [
+        "события",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          628.0,
+          435.5
+        ],
+        [
+          628.0,
+          259.5
+        ]
+      ],
+      "fromIndex": 8,
+      "toIndex": 9,
+      "fromAnchor": [
+        1.0,
+        0.15
+      ],
+      "toAnchor": [
+        0.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..1",
+      "posX": 592.0,
+      "posY": 477.5,
+      "sizeX": 127.5,
+      "sizeY": -35.5,
+      "texts": [
+        "акт списания",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          618.0,
+          477.5
+        ],
+        [
+          618.0,
+          442.0
+        ]
+      ],
+      "fromIndex": 8,
+      "toIndex": 12,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 134.0,
+      "posY": 903.5,
+      "sizeX": 1281.5,
+      "sizeY": -184.5,
+      "texts": [
+        "операции",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          134.0,
+          887.5
+        ],
+        [
+          1383.5,
+          887.5
+        ],
+        [
+          1383.5,
+          719.0
+        ]
+      ],
+      "fromIndex": 10,
+      "toIndex": 11,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.0,
+        0.85
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 244.0,
+      "posY": 963.5,
+      "sizeX": 128.0,
+      "sizeY": 0.0,
+      "texts": [
+        "закупки",
+        "",
+        ""
+      ],
+      "points": [],
+      "fromIndex": 10,
+      "toIndex": 15,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 134.0,
+      "posY": 751.5,
+      "sizeX": 585.5,
+      "sizeY": -56.5,
+      "texts": [
+        "работы",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          134.0,
+          747.5
+        ],
+        [
+          687.5,
+          747.5
+        ],
+        [
+          687.5,
+          695.0
+        ]
+      ],
+      "fromIndex": 13,
+      "toIndex": 14,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.0,
+        0.85
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Воронья лапка 0..N",
+      "posX": 592.0,
+      "posY": 519.5,
+      "sizeX": 127.5,
+      "sizeY": 70.5,
+      "texts": [
+        "для единицы",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          618.0,
+          519.5
+        ],
+        [
+          618.0,
+          590.0
+        ]
+      ],
+      "fromIndex": 8,
+      "toIndex": 14,
+      "fromAnchor": [
+        1.0,
+        0.85
+      ],
+      "toAnchor": [
+        0.0,
+        0.15
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    }
+  ],
+  "date": "2026-12-15 17:25:37",
+  "fontName": "Arial",
+  "fontSize": 12.0,
+  "origin": "auto"
+}

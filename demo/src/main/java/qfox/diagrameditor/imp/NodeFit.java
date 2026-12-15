@@ -4,7 +4,9 @@ import java.util.Arrays;
 
 import javafx.geometry.Point2D;
 
+import qfox.diagrameditor.elementShapes.NotationShapes;
 import qfox.diagrameditor.elementShapes.Shape;
+import qfox.diagrameditor.elementShapes.ShapesFactory;
 import qfox.diagrameditor.elementShapes.TextMetrics;
 import qfox.diagrameditor.elementShapes.TextShape;
 import qfox.diagrameditor.elements.DiagramNode;
@@ -14,7 +16,7 @@ import qfox.diagrameditor.elements.DiagramNode;
  * в своё текстовое поле. Размеры считаются по настоящей надписи редактора, поэтому результат
  * не зависит от гарнитуры.
  */
-final class NodeFit {
+public final class NodeFit {
 
     /** Строка длиннее переносится по словам, а не растягивает фигуру дальше. */
     static final double MAX_TEXT_WIDTH = 360;
@@ -53,7 +55,12 @@ final class NodeFit {
         return fit(node, false);
     }
 
-    static Point2D fit(DiagramNode node, boolean wrap) {
+    /**
+     * Размер фигуры, при котором все её надписи помещаются в свои поля.
+     * wrap = true — ширина сохраняется, текст переносится по ней, фигура растёт в высоту
+     * (и в ширину — только если строку нельзя перенести); wrap = false — ширина растёт под самую длинную строку.
+     */
+    public static Point2D fit(DiagramNode node, boolean wrap) {
         double w = node.getSize().getX(), h = node.getSize().getY();
         if (!TextMetrics.ready()) {
             return new Point2D(w, h);
@@ -126,6 +133,45 @@ final class NodeFit {
             w = Math.ceil(w * fx);
             h = Math.ceil(h * fy);
             node.setSize(new Point2D(w, h));
+        }
+        // ромб и овал: надпись должна помещаться не только в поле, но и внутри контура фигуры
+        NotationShapes.Outline outline = ShapesFactory.outlineOf(node.getType());
+        if (outline == NotationShapes.Outline.DIAMOND || outline == NotationShapes.Outline.ELLIPSE) {
+            for (int pass = 0; pass < 5; pass++) {
+                Shape[] shapes = node.getShape();
+                double worst = 0;
+                for (int i = 0; i < count; i++) {
+                    if (!(shapes[i] instanceof TextShape text)) {
+                        continue;
+                    }
+                    String content = text.getText();
+                    if (content == null || content.isBlank()) {
+                        continue;
+                    }
+                    double fw = Math.abs(shapes[i].getSize().getX()), fh = Math.abs(shapes[i].getSize().getY());
+                    if (fw <= 0 || fh <= 0) {
+                        continue;
+                    }
+                    double pad = text.getPadding();
+                    String wrapped = TextMetrics.wrap(content, text.getFont(), Math.max(1, fw - 2 * pad - 1));
+                    double blockW = 0;
+                    for (String line : wrapped.split("\n", -1)) {
+                        blockW = Math.max(blockW, TextMetrics.width(line, text.getFont(), 0));
+                    }
+                    blockW += 2 * pad;
+                    double blockH = TextMetrics.height(wrapped, text.getFont(), pad, fw);
+                    double bw = blockW / w, bh = blockH / h;
+                    double v = outline == NotationShapes.Outline.DIAMOND ? bw + bh : bw * bw + bh * bh;
+                    worst = Math.max(worst, v);
+                }
+                if (worst <= 0.9) {
+                    break;
+                }
+                double k = outline == NotationShapes.Outline.DIAMOND ? worst / 0.9 : Math.sqrt(worst / 0.9);
+                w = Math.ceil(w * k);
+                h = Math.ceil(h * k);
+                node.setSize(new Point2D(w, h));
+            }
         }
         return new Point2D(w, h);
     }
