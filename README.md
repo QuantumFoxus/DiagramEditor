@@ -135,7 +135,7 @@ target\image\bin\DiagramEditor.bat --import out_dir --png схемы\*.mmd
 
 ## Примеры
 
-В папке `examples` лежат готовые схемы курсового проекта (шрифт Times New Roman, 12):
+В папке `examples` лежат готовые схемы курсового проекта (шрифт Times New Roman, 12; у диаграммы классов редактора — Arial, 12):
 
 - `fig_1_4_idef0_a0.dia` — IDEF0, контекстная диаграмма A-0
 - `fig_1_6_dfd_level_1.dia`, `fig_1_7_dfd_level_2.dia` — DFD, уровни 1 и 2
@@ -143,6 +143,7 @@ target\image\bin\DiagramEditor.bat --import out_dir --png схемы\*.mmd
 - `fig_1_11_problem_tree.dia`, `fig_1_12_goal_tree.dia` — деревья проблем и целей
 - `fig_3_5_dfd_to_be.dia` — DFD «как должно быть»
 - `fig_3_6_use_cases.dia` — варианты использования
+- `editor_uml_classes.dia` (и `editor_uml_classes.png`) — UML-диаграмма классов самого редактора: пакеты `app`, `controller`, `command`, `elements`, `elementShapes`, `memento`, `imp`, `arrange`, `check` (56 блоков и 67 связей)
 
 Любой из них можно открыть через «Загрузить» и использовать как образец. Пример `fig_1_4_idef0_a0.dia` дан в исходной раскладке, остальные упорядочены командой «Упорядочить»; все примеры проходят проверку `--check` без ошибок.
 
