@@ -43,10 +43,14 @@ public final class PaletteIcons {
         tile.setMouseTransparent(true);
 
         Node picture;
+        boolean savedDark = qfox.diagrameditor.elementShapes.CanvasPalette.isDark();
+        qfox.diagrameditor.elementShapes.CanvasPalette.setDark(false);   // миниатюры всегда рисуются для светлой темы
         try {
             picture = ShapesFactory.isConnectorType(type) ? connectorPicture(type) : nodePicture(type);
         } catch (RuntimeException ex) {
             picture = null;
+        } finally {
+            qfox.diagrameditor.elementShapes.CanvasPalette.setDark(savedDark);
         }
         if (picture == null) {
             picture = textPicture(type);

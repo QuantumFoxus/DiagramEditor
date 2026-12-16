@@ -3,6 +3,7 @@ package qfox.diagrameditor.elements;
 import java.util.ArrayList;
 import java.util.Arrays;
 
+import qfox.diagrameditor.elementShapes.NotationShapes;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
 import qfox.diagrameditor.elementShapes.Shape;
 import qfox.diagrameditor.elementShapes.TextShape;
@@ -113,33 +114,8 @@ public class DiagramNode implements DiagramElement {
      * Для эллипса, ромба и фигуры актёра точка приводится к контуру фигуры.
      */
     public Point2D anchorPoint(Point2D anchor) {
-        double x = position.getX(), y = position.getY(), w = size.getX(), h = size.getY();
-        double u = anchor.getX(), v = anchor.getY();
-
-        switch (ShapesFactory.outlineOf(type)) {
-            case ELLIPSE: {
-                double a = w / 2, b = h / 2, cx = x + a, cy = y + b;
-                boolean side = Math.abs(u - 0.5) >= Math.abs(v - 0.5);
-                if (side) {
-                    double yy = y + v * h, k = Math.sqrt(Math.max(0, 1 - ((yy - cy) / b) * ((yy - cy) / b)));
-                    return new Point2D(cx + Math.signum(u - 0.5) * a * k, yy);
-                }
-                double xx = x + u * w, k = Math.sqrt(Math.max(0, 1 - ((xx - cx) / a) * ((xx - cx) / a)));
-                return new Point2D(xx, cy + Math.signum(v - 0.5) * b * k);
-            }
-            case DIAMOND: {
-                boolean side = Math.abs(u - 0.5) >= Math.abs(v - 0.5);
-                if (side) {
-                    return new Point2D(x + w / 2 + Math.signum(u - 0.5) * (w / 2) * (1 - Math.abs(2 * v - 1)), y + v * h);
-                }
-                return new Point2D(x + u * w, y + h / 2 + Math.signum(v - 0.5) * (h / 2) * (1 - Math.abs(2 * u - 1)));
-            }
-            case ACTOR:
-                // связи подходят к фигуре человечка, а не к подписи под ней
-                return new Point2D(x + u * w, y + v * h * 0.8);
-            default:
-                return new Point2D(x + u * w, y + v * h);
-        }
+        Point2D local = NotationShapes.contourPoint(type, anchor, size.getX(), size.getY());
+        return new Point2D(position.getX() + local.getX(), position.getY() + local.getY());
     }
 
     /**

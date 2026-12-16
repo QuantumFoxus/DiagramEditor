@@ -88,7 +88,8 @@ public class LinkTextShape implements Shape {
         };
 
         Rectangle background = new Rectangle(x - PAD, y - PAD / 2, b.getWidth() + 2 * PAD, b.getHeight() + PAD);
-        background.setFill(Color.WHITE);
+        background.setFill(CanvasPalette.background());
+        label.setFill(CanvasPalette.text());
         label.setX(x);
         label.setY(y);
         label.setTextOrigin(VPos.TOP);

@@ -2,6 +2,8 @@ package qfox.diagrameditor.elementShapes;
 
 import java.util.Arrays;
 
+import javafx.scene.paint.Color;
+
 public class ShapesFactory {
 
     /** Общие блоки и линии; обозначения нотаций (IDEF0, DFD, IDEF3, UML, ERD) добавляет NotationShapes. */
@@ -89,6 +91,13 @@ public class ShapesFactory {
         return NotationShapes.textNames(type);
     }
 
+    /** Прозрачная область габарита для реакции на мышь без белого фона. */
+    private static RectangleShape transparentRect(double w, double h) {
+        RectangleShape rect = new RectangleShape(new EditablePoint2D(), new EditablePoint2D(w, h), false);
+        rect.setFill(Color.TRANSPARENT);
+        return rect;
+    }
+
     public static Shape[] createShapeGroupByName(String name) {
 
         //===================== BLOCKS =====================
@@ -112,7 +121,7 @@ public class ShapesFactory {
 
         if (name.equals(BLOCK_TYPE[2])) { // Condition
             Shape[] shape = {
-                new RectangleShape(new EditablePoint2D(), new EditablePoint2D(100, 100), false),
+                transparentRect(100, 100),
                 new DiamondShape(new EditablePoint2D(0, 0, false, false), new EditablePoint2D(100, 100)),
                 new TextShape(new EditablePoint2D(0, 0, false, false), new EditablePoint2D(100, 100), "text")
             };
@@ -121,7 +130,7 @@ public class ShapesFactory {
 
         if (name.equals(BLOCK_TYPE[3])) { // Start / End
             Shape[] shape = {
-                new RectangleShape(new EditablePoint2D(), new EditablePoint2D(200, 100), false),
+                transparentRect(200, 100),
                 new OvalShape(new EditablePoint2D(0, 0, false, false), new EditablePoint2D(200, 100)),
                 new TextShape(new EditablePoint2D(0, 0, false, false), new EditablePoint2D(200, 100), "text")
             };
@@ -130,7 +139,7 @@ public class ShapesFactory {
 
         if (name.equals(BLOCK_TYPE[4])) { // Input / Output
             Shape[] shape = {
-                new RectangleShape(new EditablePoint2D(), new EditablePoint2D(200, 100), false),
+                transparentRect(200, 100),
                 new LineShape(new EditablePoint2D(20, 0), new EditablePoint2D(180, 0), false, true),
                 new LineShape(new EditablePoint2D(200, 0), new EditablePoint2D(-20, 100), false, true),
                 new LineShape(new EditablePoint2D(180, 100), new EditablePoint2D(-180, 0), false, true),

@@ -28,7 +28,11 @@
 
             <!-- add elements: разделы по нотациям заполняются в initPalette -->
             <TextField fx:id="paletteFilter" promptText="Поиск элемента…" styleClass="filter-field" />
-            <Accordion fx:id="elementsAccordion" minHeight="380.0" styleClass="elements-accordion" VBox.vgrow="ALWAYS" />
+            <ScrollPane fitToWidth="true" hbarPolicy="NEVER" styleClass="palette-scroll" VBox.vgrow="ALWAYS">
+                <content>
+                    <Accordion fx:id="elementsAccordion" styleClass="elements-accordion" />
+                </content>
+            </ScrollPane>
 
             <!-- element parameters -->
             <Label styleClass="section-title" text="Параметры элемента" />
@@ -40,7 +44,7 @@
 
     <!-- canvas -->
     <center>
-        <ScrollPane fx:id="canvasScroll" fitToHeight="false" fitToWidth="false" pannable="true">
+        <ScrollPane fx:id="canvasScroll" fitToHeight="false" fitToWidth="false" pannable="false">
             <content>
                 <Pane fx:id="canvasHost" prefHeight="13000.0" prefWidth="13000.0" styleClass="canvas-host">
                     <children>

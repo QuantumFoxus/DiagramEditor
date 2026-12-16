@@ -438,6 +438,10 @@ public class CanvasView {
             linkLabels.removeAll(old);
             connectorHits.removeAll(old);
         }
+        if (!elements.contains(dc)) {
+            elementNodes.remove(dc);        // связь удалена из модели — старые узлы сняты, новую не рисуем
+            return;
+        }
         // «мостики» пересчитываются: при переносе узлов и концов пересечения с другими связями меняются
         List<DiagramConnector> all = new ArrayList<>();
         for (DiagramElement element : elements) {
@@ -561,8 +565,9 @@ public class CanvasView {
         DiagramConnector link = pendingLink;
         pendingLink = null;
         if (link.getFromElement() == null && link.getToElement() == null && link.startPoint().distance(link.endPoint()) < 1) {
-            // щелчок без протягивания: короткая связь вправо от точки щелчка, концы можно расставить маркерами
-            link.detachTo(link.startPoint().add(100, 0));
+            // щелчок без протягивания: горизонтальная связь вправо, начальная длина равна шагу сетки
+            double length = gridSize > 1 ? gridSize : 32;
+            link.detachTo(new Point2D(link.startPoint().getX() + length, link.startPoint().getY()));
         }
         if (listener != null) {
             listener.onLinkCreated(link);
@@ -1384,6 +1389,9 @@ public class CanvasView {
         }
         int number = 1;
         for (DiagramElement element : selectedElements) {
+            if (!(element instanceof DiagramNode)) {
+                continue;                   // номера — только у блоков, не у соединителей
+            }
             StackPane badge = createSelectionBadge(number++);
             selectionBadges.put(element, badge);
             positionSelectionBadge(element, badge);
@@ -1657,7 +1665,7 @@ public class CanvasView {
 
         for (int x = 0; x <= width; x += gridSize) {
             javafx.scene.shape.Line line = new javafx.scene.shape.Line(x, 0, x, height);
-            line.setStroke(Color.LIGHTGRAY);
+            line.setStroke(qfox.diagrameditor.elementShapes.CanvasPalette.grid());
             line.setStrokeWidth(0.5);
             line.setMouseTransparent(true);
             line.setUserData("grid");
@@ -1666,7 +1674,7 @@ public class CanvasView {
 
         for (int y = 0; y <= height; y += gridSize) {
             javafx.scene.shape.Line line = new javafx.scene.shape.Line(0, y, width, y);
-            line.setStroke(Color.LIGHTGRAY);
+            line.setStroke(qfox.diagrameditor.elementShapes.CanvasPalette.grid());
             line.setStrokeWidth(0.5);
             line.setMouseTransparent(true);
             line.setUserData("grid");

@@ -75,30 +75,30 @@ public class ArrowShape extends LineShape {
         // if (!emptyHead) {
         //     arrowHead.setFill(Color.BLACK);
         // }
-        arrowHead.setStroke(Color.BLACK);
+        arrowHead.setStroke(CanvasPalette.ink());
         switch (headType) {
             case EMPTY -> {
                 arrowHead.getPoints().addAll(ex, ey, x1, y1, x2, y2);
-                arrowHead.setFill(Color.WHITE);
+                arrowHead.setFill(CanvasPalette.background());
             }
             case TICK -> {
                 arrowHead.getPoints().addAll(x1, y1, ex, ey, x2, y2, ex, ey);
-                arrowHead.setFill(Color.BLACK);
+                arrowHead.setFill(CanvasPalette.ink());
             }
             case CROSS -> {
                 //TODO
             }
             case DIAMOND -> {
                 arrowHead.getPoints().addAll(ex, ey, x1, y1, x3, y3, x2, y2);
-                arrowHead.setFill(Color.BLACK);
+                arrowHead.setFill(CanvasPalette.ink());
             }
             case DIAMOND_EMPTY -> {
                 arrowHead.getPoints().addAll(ex, ey, x1, y1, x3, y3, x2, y2);
-                arrowHead.setFill(Color.WHITE);
+                arrowHead.setFill(CanvasPalette.background());
             }
             default -> {
                 arrowHead.getPoints().addAll(ex, ey, x1, y1, x2, y2);
-                arrowHead.setFill(Color.BLACK);
+                arrowHead.setFill(CanvasPalette.ink());
             }
         }
 

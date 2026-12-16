@@ -19,15 +19,15 @@ public class Figures {
 
     /** Заливка и обводка фигуры. */
     public static void style(javafx.scene.shape.Shape shape, Color fill, Color stroke, double strokeWidth) {
-        shape.setFill(fill);
-        shape.setStroke(stroke);
+        shape.setFill(CanvasPalette.fill(fill));
+        shape.setStroke(CanvasPalette.stroke(stroke));
         shape.setStrokeWidth(strokeWidth);
     }
 
     /** Отрезок (x1, y1) – (x2, y2). */
     public static Line line(double x1, double y1, double x2, double y2, double strokeWidth) {
         Line line = new Line(x1, y1, x2, y2);
-        line.setStroke(Color.BLACK);
+        line.setStroke(CanvasPalette.ink());
         line.setStrokeWidth(strokeWidth);
         line.setStrokeLineCap(StrokeLineCap.BUTT);
         return line;

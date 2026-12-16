@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 import qfox.diagrameditor.command.AddElementCommand;
+import qfox.diagrameditor.command.AddElementsCommand;
 import qfox.diagrameditor.command.ArrangeCommand;
 import qfox.diagrameditor.command.CommandInvoker;
 import qfox.diagrameditor.command.EditConnectorCommand;
@@ -15,6 +16,7 @@ import qfox.diagrameditor.command.MoveElementsCommand;
 import qfox.diagrameditor.command.RemoveElementCommand;
 import qfox.diagrameditor.command.RemoveElementsCommand;
 import qfox.diagrameditor.command.ResizeElementCommand;
+import qfox.diagrameditor.command.SetConnectorOrthogonalCommand;
 import qfox.diagrameditor.command.UpdateElementCommand;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
 import qfox.diagrameditor.elements.ConnectorState;
@@ -69,6 +71,15 @@ public class DiagramController {
         }
     }
 
+    /** Добавляет группу элементов одной командой (вставка из буфера). */
+    public void addElements(List<DiagramElement> elements) {
+        if (elements == null || elements.isEmpty()) {
+            return;
+        }
+        invoker.executeCommand(new AddElementsCommand(model, elements));
+        System.out.println("Elements added: " + elements.size());
+    }
+
     /** Добавляет связь, проведённую мышью: с уже привязанными концами и точками излома. */
     public void addConnector(DiagramConnector connector) {
         invoker.executeCommand(new AddElementCommand(model, connector));
@@ -108,6 +119,15 @@ public class DiagramController {
     public void editConnector(DiagramConnector connector, ConnectorState before) {
         invoker.executeCommand(new EditConnectorCommand(connector, before));
         System.out.println("Connector edited: " + connector.getType());
+    }
+
+    /** Переключает связь между ортогональной и прямой (отменяется). */
+    public void setConnectorOrthogonal(DiagramConnector connector, boolean orthogonal) {
+        if (connector.isOrthogonal() == orthogonal) {
+            return;
+        }
+        invoker.executeCommand(new SetConnectorOrthogonalCommand(connector, orthogonal));
+        System.out.println("Connector orthogonal: " + orthogonal);
     }
 
     public void resizeElement(DiagramElement element, Point2D newSize) {

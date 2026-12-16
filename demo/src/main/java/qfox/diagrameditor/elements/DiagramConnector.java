@@ -47,6 +47,7 @@ public class DiagramConnector implements DiagramElement {
     private Point2D[] labelOffsets = {new Point2D(0, 0), new Point2D(0, 0), new Point2D(0, 0)};
     private Shape[] shape;
     private List<Point2D> route;                 // вычисленная ломаная (кэш)
+    private Boolean orthogonalOverride;           // null — как у типа связи; true/false — выбрано в параметрах
 
     public DiagramConnector(String type, Point2D from, Point2D to) {
         this.type = type;
@@ -316,7 +317,23 @@ public class DiagramConnector implements DiagramElement {
     // ------------------------------------------------------------------ прокладка
 
     public boolean isOrthogonal() {
-        return ShapesFactory.isOrthogonal(type);
+        return orthogonalOverride != null ? orthogonalOverride : ShapesFactory.isOrthogonal(type);
+    }
+
+    /** Явное переключение ортогональности (null — вернуть поведение типа связи). */
+    public void setOrthogonalOverride(Boolean orthogonal) {
+        this.orthogonalOverride = orthogonal;
+        invalidate();
+    }
+
+    /** Сделать связь прямой (orthogonal=false) или ортогональной (true). */
+    public void setOrthogonal(boolean orthogonal) {
+        setOrthogonalOverride(orthogonal);
+    }
+
+    /** Сохранённое переопределение ортогональности; null — как у типа связи. */
+    public Boolean getOrthogonalOverride() {
+        return orthogonalOverride;
     }
 
     /** Вся ломаная от начала к концу, включая автоматические углы. */
@@ -520,7 +537,9 @@ public class DiagramConnector implements DiagramElement {
             int forward = r > p ? 1 : -1;
             if ((u == null || u == forward) && (v == null || v == forward)) {
                 if (Math.abs(s - q) >= EPS) {
-                    addCorner(out, r, q, alongX);
+                    double m = (p + r) / 2;
+                    addCorner(out, m, q, alongX);
+                    addCorner(out, m, s, alongX);
                 }
                 return;
             }
@@ -602,6 +621,15 @@ public class DiagramConnector implements DiagramElement {
         boolean insideEnd = end != null && end.holdsAlong(r, alongX) && end.holdsAcross(q1, alongX);
         boolean simple = (v == null || v * (s - q1) > -EPS) && !insideEnd;
         if (simple) {
+            if (v == null && Math.abs(q1 - q) < EPS && Math.abs(s - q1) >= EPS && Math.abs(r - p) > EPS
+                    && Math.abs(r - p) >= Math.abs(s - q1) - EPS) {
+                double m = (p + r) / 2;
+                if (Math.abs(m - p) > EPS && Math.abs(m - r) > EPS) {
+                    addCorner(out, m, q1, alongX);
+                    addCorner(out, m, s, alongX);
+                    return;
+                }
+            }
             addCorner(out, r, q1, alongX);
             return;
         }
@@ -923,6 +951,8 @@ public class DiagramConnector implements DiagramElement {
 
     @Override
     public DiagramElement clone() {
-        return new DiagramConnector(this.type, this.texts, this.fromElement, this.toElement, getPosition(), getSize());
+        DiagramConnector copy = new DiagramConnector(this.type, this.texts, this.fromElement, this.toElement, getPosition(), getSize());
+        copy.orthogonalOverride = this.orthogonalOverride;
+        return copy;
     }
 }

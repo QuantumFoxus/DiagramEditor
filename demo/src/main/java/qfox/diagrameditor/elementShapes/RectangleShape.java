@@ -84,8 +84,8 @@ public class RectangleShape implements Shape {
                 size.getX(),
                 size.getY()
         );
-        r.setFill(fill);
-        r.setStroke(hasStroke ? Color.BLACK : null);
+        r.setFill(CanvasPalette.fill(fill));
+        r.setStroke(hasStroke ? CanvasPalette.ink() : null);
         r.setStrokeWidth(strokeWidth);
         return r;
     }

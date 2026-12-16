@@ -85,8 +85,8 @@ public class PathShape extends RectangleShape {
             case SOCKET -> node = socket(x, y, w, h);
             case DOT -> {
                 Circle c = new Circle(x + w / 2, y + h / 2, Math.min(w, h) / 2);
-                c.setFill(Color.BLACK);
-                c.setStroke(Color.BLACK);
+                c.setFill(CanvasPalette.ink());
+                c.setStroke(CanvasPalette.ink());
                 node = c;
             }
             case BULLSEYE -> {

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
+import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.paint.Color;
 import qfox.diagrameditor.elementShapes.ArrowShape.HEAD_TYPES;
@@ -44,7 +45,21 @@ public class NotationShapes {
         "Компонент", "Предоставляемый интерфейс", "Требуемый интерфейс", "Узел", "Узел (3D)", "Артефакт",
         "Граница (boundary)", "Управление (control)", "Сущность (entity)", "Конец линии жизни",
         // ERD
-        "Сущность", "Связь сущностей", "Атрибут", "Сущность с атрибутами", "Слабая сущность"
+        "Сущность", "Связь сущностей", "Атрибут", "Сущность с атрибутами", "Слабая сущность",
+        "Мультизначный атрибут",
+        // дополнения UML и IDEF3
+        "Узел объекта", "История (H)",
+        "Узел IDEF3 (X)", "Узел IDEF3 (&)", "Узел IDEF3 (O)",
+        // BPMN
+        "Стартовое событие BPMN", "Конечное событие BPMN", "Промежуточное событие BPMN",
+        "Задача BPMN", "Подпроцесс BPMN", "Шлюз (исключ.) BPMN", "Шлюз (паралл.) BPMN",
+        "Пул BPMN", "Дорожка BPMN", "Объект данных BPMN", "Хранилище данных BPMN",
+        // Сети Петри
+        "Позиция", "Позиция с фишкой", "Фишка", "Переход",
+        // Схема сети
+        "Сервер", "Рабочая станция", "Маршрутизатор", "Коммутатор", "Облако сети", "База данных",
+        // Диаграмма Исикавы
+        "Эффект", "Категория причин", "Причина"
     };
 
     public static final String[] LINES = {
@@ -55,7 +70,11 @@ public class NotationShapes {
         "Ассоциация UML", "Поток управления UML", "Поток объектов UML", "Переход UML", "Сообщение UML", "Ответ UML",
         "Коммуникационный путь UML",
         "Связь ERD", "Воронья лапка 1:N", "Воронья лапка 0..N", "Воронья лапка 1:1", "Воронья лапка 0..1",
-        "Воронья лапка N:M", "Воронья лапка 0..N:0..N"
+        "Воронья лапка N:M", "Воронья лапка 0..N:0..N",
+        "Связь включения UML", "Связь расширения UML",
+        "Поток управления BPMN", "Поток сообщений BPMN", "Ассоциация BPMN", "Поток данных BPMN",
+        "Дуга Петри", "Линия сети", "Поток данных сети",
+        "Кость Исикавы", "Стрелка Исикавы"
     };
 
     /** Категория палитры: узлы и связи одной нотации. */
@@ -93,19 +112,20 @@ public class NotationShapes {
             new String[]{"Процесс DFD", "Внешняя сущность", "Накопитель данных"},
             new String[]{"Поток данных DFD"}),
         new Category("IDEF3",
-            new String[]{"Работа IDEF3", "Узел IDEF3", "Узел IDEF3 (чёрный)", "Референт", "Состояние объекта"},
+            new String[]{"Работа IDEF3", "Узел IDEF3", "Узел IDEF3 (X)", "Узел IDEF3 (&)", "Узел IDEF3 (O)",
+                "Узел IDEF3 (чёрный)", "Референт", "Состояние объекта"},
             new String[]{"Связь предшествования IDEF3", "Непрямая связь IDEF3", "Временная связь IDEF3"}),
         new Category("UML — варианты использования",
             new String[]{"Актёр", "Вариант использования", "Граница (boundary)", "Управление (control)", "Сущность (entity)", "Рамка", "Заметка"},
-            new String[]{"Ассоциация UML", "UML Dependency", "UML Generalization"}),
+            new String[]{"Ассоциация UML", "UML Dependency", "UML Generalization", "Связь включения UML", "Связь расширения UML"}),
         new Category("UML — деятельность",
-            new String[]{"Начальный узел", "Конечный узел", "Действие", "Решение", "Синхронизация",
+            new String[]{"Начальный узел", "Конечный узел", "Действие", "Узел объекта", "Решение", "Синхронизация",
                 "Раздел (горизонтальный)", "Раздел (вертикальный)", "Передача сигнала", "Приём сигнала",
                 "Завершение потока", "Заметка"},
             new String[]{"Поток управления UML", "Поток объектов UML"}),
         new Category("UML — состояния",
             new String[]{"Начальный узел", "Конечный узел", "Состояние", "Составное состояние", "Решение", "Синхронизация",
-                "Заметка"},
+                "История (H)", "Заметка"},
             new String[]{"Переход UML"}),
         new Category("UML — последовательность",
             new String[]{"Линия жизни", "Активация", "Фрагмент", "Самовызов", "Конец линии жизни", "Заметка"},
@@ -120,9 +140,23 @@ public class NotationShapes {
                 "Артефакт"},
             new String[]{"Коммуникационный путь UML", "UML Dependency"}),
         new Category("ERD",
-            new String[]{"Сущность", "Связь сущностей", "Атрибут", "Сущность с атрибутами", "Слабая сущность"},
+            new String[]{"Сущность", "Связь сущностей", "Атрибут", "Мультизначный атрибут", "Сущность с атрибутами", "Слабая сущность"},
             new String[]{"Связь ERD", "Воронья лапка 1:N", "Воронья лапка 0..N", "Воронья лапка 1:1",
-                "Воронья лапка 0..1", "Воронья лапка N:M", "Воронья лапка 0..N:0..N"})
+                "Воронья лапка 0..1", "Воронья лапка N:M", "Воронья лапка 0..N:0..N"}),
+        new Category("BPMN",
+            new String[]{"Стартовое событие BPMN", "Конечное событие BPMN", "Промежуточное событие BPMN",
+                "Задача BPMN", "Подпроцесс BPMN", "Шлюз (исключ.) BPMN", "Шлюз (паралл.) BPMN",
+                "Пул BPMN", "Дорожка BPMN", "Объект данных BPMN", "Хранилище данных BPMN"},
+            new String[]{"Поток управления BPMN", "Поток сообщений BPMN", "Ассоциация BPMN", "Поток данных BPMN"}),
+        new Category("Сети Петри",
+            new String[]{"Позиция", "Позиция с фишкой", "Фишка", "Переход"},
+            new String[]{"Дуга Петри"}),
+        new Category("Схема сети",
+            new String[]{"Сервер", "Рабочая станция", "Маршрутизатор", "Коммутатор", "Облако сети", "База данных"},
+            new String[]{"Линия сети", "Поток данных сети"}),
+        new Category("Диаграмма Исикавы",
+            new String[]{"Эффект", "Категория причин", "Причина"},
+            new String[]{"Кость Исикавы", "Стрелка Исикавы"})
     );
 
     /** Названия текстовых полей элемента (показываются в панели параметров). */
@@ -152,6 +186,10 @@ public class NotationShapes {
         TEXT_NAMES.put("Граница (boundary)", new String[]{"Имя"});
         TEXT_NAMES.put("Управление (control)", new String[]{"Имя"});
         TEXT_NAMES.put("Сущность (entity)", new String[]{"Имя"});
+        TEXT_NAMES.put("Пул BPMN", new String[]{"Пул", "Дорожка"});
+        TEXT_NAMES.put("Хранилище данных BPMN", new String[]{"Название"});
+        TEXT_NAMES.put("База данных", new String[]{"Название"});
+        TEXT_NAMES.put("Причина", new String[]{"Текст"});
 
         // связи из ShapesFactory
         STYLES.put("Line", ConnectorStyle.straight(false, HEAD_TYPES.NONE, HEAD_TYPES.NONE));
@@ -188,6 +226,17 @@ public class NotationShapes {
         STYLES.put("Воронья лапка 0..1", ConnectorStyle.straight(false, HEAD_TYPES.ONE, HEAD_TYPES.ZERO_ONE));
         STYLES.put("Воронья лапка N:M", ConnectorStyle.straight(false, HEAD_TYPES.CROWS_FOOT, HEAD_TYPES.CROWS_FOOT));
         STYLES.put("Воронья лапка 0..N:0..N", ConnectorStyle.straight(false, HEAD_TYPES.ZERO_MANY, HEAD_TYPES.ZERO_MANY));
+        STYLES.put("Связь включения UML", ConnectorStyle.straight(true, HEAD_TYPES.NONE, HEAD_TYPES.DEFAULT));
+        STYLES.put("Связь расширения UML", ConnectorStyle.straight(true, HEAD_TYPES.NONE, HEAD_TYPES.DEFAULT));
+        STYLES.put("Поток управления BPMN", ConnectorStyle.ortho(false, false, HEAD_TYPES.NONE, HEAD_TYPES.DEFAULT));
+        STYLES.put("Поток сообщений BPMN", ConnectorStyle.ortho(true, false, HEAD_TYPES.NONE, HEAD_TYPES.DEFAULT));
+        STYLES.put("Ассоциация BPMN", ConnectorStyle.ortho(true, false, HEAD_TYPES.NONE, HEAD_TYPES.NONE));
+        STYLES.put("Поток данных BPMN", ConnectorStyle.ortho(true, false, HEAD_TYPES.NONE, HEAD_TYPES.DEFAULT));
+        STYLES.put("Дуга Петри", ConnectorStyle.straight(false, HEAD_TYPES.NONE, HEAD_TYPES.DEFAULT));
+        STYLES.put("Линия сети", ConnectorStyle.straight(false, HEAD_TYPES.NONE, HEAD_TYPES.NONE));
+        STYLES.put("Поток данных сети", ConnectorStyle.straight(false, HEAD_TYPES.NONE, HEAD_TYPES.DEFAULT));
+        STYLES.put("Кость Исикавы", ConnectorStyle.straight(false, HEAD_TYPES.NONE, HEAD_TYPES.NONE));
+        STYLES.put("Стрелка Исикавы", ConnectorStyle.straight(false, HEAD_TYPES.NONE, HEAD_TYPES.DEFAULT));
     }
 
     /** Краткие описания элементов — всплывающие подсказки в палитре. */
@@ -310,6 +359,51 @@ public class NotationShapes {
         DESCRIPTIONS.put("Воронья лапка 0..1", "Один к нулю или одному. Начало — со стороны «один».");
         DESCRIPTIONS.put("Воронья лапка N:M", "Многие ко многим.");
         DESCRIPTIONS.put("Воронья лапка 0..N:0..N", "Ноль или много к нулю или многим.");
+        DESCRIPTIONS.put("Мультизначный атрибут", "Мультизначный атрибут ERD: двойной овал — атрибут может принимать несколько значений.");
+        DESCRIPTIONS.put("Узел объекта", "Узел объекта UML — объект на диаграмме деятельности.");
+        DESCRIPTIONS.put("История (H)", "История состояния UML: небольшой кружок с буквой H.");
+        DESCRIPTIONS.put("Узел IDEF3 (X)", "Логический перекрёсток IDEF3 «X» — исключающее ИЛИ.");
+        DESCRIPTIONS.put("Узел IDEF3 (&)", "Логический перекрёсток IDEF3 «&» — логическое И.");
+        DESCRIPTIONS.put("Узел IDEF3 (O)", "Логический перекрёсток IDEF3 «O» — логическое ИЛИ.");
+        DESCRIPTIONS.put("Связь включения UML", "Отношение include на диаграмме вариантов использования: пунктирная стрелка.");
+        DESCRIPTIONS.put("Связь расширения UML", "Отношение extend на диаграмме вариантов использования: пунктирная стрелка.");
+        // BPMN
+        DESCRIPTIONS.put("Стартовое событие BPMN", "Стартовое событие BPMN: тонкий кружок — начало процесса.");
+        DESCRIPTIONS.put("Конечное событие BPMN", "Конечное событие BPMN: кружок с толстой границей — завершение процесса.");
+        DESCRIPTIONS.put("Промежуточное событие BPMN", "Промежуточное событие BPMN: двойной кружок — событие внутри процесса.");
+        DESCRIPTIONS.put("Задача BPMN", "Задача BPMN: скруглённый прямоугольник — действие процесса.");
+        DESCRIPTIONS.put("Подпроцесс BPMN", "Подпроцесс BPMN: задача со свёрнутым внутренним процессом.");
+        DESCRIPTIONS.put("Шлюз (исключ.) BPMN", "Исключающий шлюз BPMN (X): выбирается одна из ветвей.");
+        DESCRIPTIONS.put("Шлюз (паралл.) BPMN", "Параллельный шлюз BPMN (+): ветви выполняются одновременно.");
+        DESCRIPTIONS.put("Пул BPMN", "Пул BPMN: участник процесса с заголовком-дорожкой.");
+        DESCRIPTIONS.put("Дорожка BPMN", "Дорожка BPMN внутри пула: роль или подразделение.");
+        DESCRIPTIONS.put("Объект данных BPMN", "Объект данных BPMN: документ с загнутым уголком.");
+        DESCRIPTIONS.put("Хранилище данных BPMN", "Хранилище данных BPMN: цилиндр базы данных.");
+        DESCRIPTIONS.put("Поток управления BPMN", "Поток управления BPMN: сплошная стрелка между задачами.");
+        DESCRIPTIONS.put("Поток сообщений BPMN", "Поток сообщений BPMN: пунктирная стрелка между пулами.");
+        DESCRIPTIONS.put("Ассоциация BPMN", "Ассоциация BPMN: пунктирная линия к объекту данных.");
+        DESCRIPTIONS.put("Поток данных BPMN", "Поток данных BPMN: пунктирная стрелка к объекту данных.");
+        // Петри
+        DESCRIPTIONS.put("Позиция", "Позиция сети Петри — условие или место для ресурса.");
+        DESCRIPTIONS.put("Позиция с фишкой", "Позиция сети Петри с маркером (фишкой).");
+        DESCRIPTIONS.put("Фишка", "Фишка (маркер) сети Петри — ресурс в позиции.");
+        DESCRIPTIONS.put("Переход", "Переход сети Петри — событие, срабатывающее при наличии фишек.");
+        DESCRIPTIONS.put("Дуга Петри", "Дуга сети Петри: стрелка от позиции к переходу или обратно.");
+        // Сеть
+        DESCRIPTIONS.put("Сервер", "Сервер вычислительной сети.");
+        DESCRIPTIONS.put("Рабочая станция", "Рабочая станция или компьютер пользователя.");
+        DESCRIPTIONS.put("Маршрутизатор", "Маршрутизатор сети.");
+        DESCRIPTIONS.put("Коммутатор", "Коммутатор (свитч) локальной сети.");
+        DESCRIPTIONS.put("Облако сети", "Облако сети — внешняя сеть или Интернет.");
+        DESCRIPTIONS.put("База данных", "База данных сети (цилиндр).");
+        DESCRIPTIONS.put("Линия сети", "Линия соединения устройств сети.");
+        DESCRIPTIONS.put("Поток данных сети", "Направленная передача данных в сети.");
+        // Исикава
+        DESCRIPTIONS.put("Эффект", "Эффект (следствие) диаграммы Исикавы — анализируемая проблема.");
+        DESCRIPTIONS.put("Категория причин", "Категория причин диаграммы Исикавы (люди, методы, машины и т. п.).");
+        DESCRIPTIONS.put("Причина", "Причина на диаграмме Исикавы (рыбьей кости).");
+        DESCRIPTIONS.put("Кость Исикавы", "Линия «кости» диаграммы Исикавы.");
+        DESCRIPTIONS.put("Стрелка Исикавы", "Стрелка причины или следствия диаграммы Исикавы.");
     }
 
     private NotationShapes() {
@@ -341,9 +435,270 @@ public class NotationShapes {
         return switch (type) {
             case "Актёр" -> Outline.ACTOR;
             case "Вариант использования", "Атрибут", "Start / End" -> Outline.ELLIPSE;
-            case "Condition", "Решение", "Связь сущностей" -> Outline.DIAMOND;
+            case "Condition", "Решение", "Связь сущностей", "Шлюз (исключ.) BPMN", "Шлюз (паралл.) BPMN" -> Outline.DIAMOND;
             default -> Outline.RECT;
         };
+    }
+
+
+    /** Точка на внешнем контуре фигуры (в координатах от левого верхнего угла) для якоря (u, v). */
+    public static Point2D contourPoint(String type, Point2D anchor, double w, double h) {
+        double u = anchor.getX(), v = anchor.getY();
+        if ("Актёр".equals(type)) {
+            return new Point2D(u * w, v * h * 0.8);
+        }
+        String kind = contourKind(type);
+        if ("RECT".equals(kind)) {
+            return new Point2D(u * w, v * h);
+        }
+        boolean horizontalSide = Math.abs(u - 0.5) >= Math.abs(v - 0.5);
+        double along = Math.max(0, Math.min(1, horizontalSide ? v : u));
+        boolean positive = horizontalSide ? u >= 0.5 : v >= 0.5;
+        double rx = w / 2, ry = h / 2;
+        if ("ELLIPSE".equals(kind)) {
+            if (horizontalSide) {
+                double y = along * h;
+                double k = Math.sqrt(Math.max(0, 1 - Math.pow((y - ry) / Math.max(1e-9, ry), 2)));
+                return new Point2D(rx + (positive ? 1 : -1) * rx * k, y);
+            }
+            double x = along * w;
+            double k = Math.sqrt(Math.max(0, 1 - Math.pow((x - rx) / Math.max(1e-9, rx), 2)));
+            return new Point2D(x, ry + (positive ? 1 : -1) * ry * k);
+        }
+        if ("DIAMOND".equals(kind)) {
+            if (horizontalSide) {
+                double y = along * h;
+                double x = rx + (positive ? 1 : -1) * rx * (1 - Math.abs(2 * along - 1));
+                return new Point2D(x, y);
+            }
+            double x = along * w;
+            double y = ry + (positive ? 1 : -1) * ry * (1 - Math.abs(2 * along - 1));
+            return new Point2D(x, y);
+        }
+        List<Point2D> poly = contourPolygon(kind, w, h);
+        if (poly == null || poly.isEmpty()) {
+            return new Point2D(u * w, v * h);
+        }
+        if (horizontalSide) {
+            double y = along * h;
+            Double best = null;
+            int n = poly.size();
+            for (int i = 0; i < n; i++) {
+                Point2D a = poly.get(i), b = poly.get((i + 1) % n);
+                if (Math.abs(a.getY() - b.getY()) < 1e-9) {
+                    if (Math.abs(a.getY() - y) < 1e-9) {
+                        best = choose(best, a.getX(), positive);
+                        best = choose(best, b.getX(), positive);
+                    }
+                } else if ((a.getY() <= y && b.getY() >= y) || (b.getY() <= y && a.getY() >= y)) {
+                    double k = (y - a.getY()) / (b.getY() - a.getY());
+                    best = choose(best, a.getX() + k * (b.getX() - a.getX()), positive);
+                }
+            }
+            return best == null ? new Point2D(u * w, v * h) : new Point2D(best, y);
+        }
+        double x = along * w;
+        Double best = null;
+        int n = poly.size();
+        for (int i = 0; i < n; i++) {
+            Point2D a = poly.get(i), b = poly.get((i + 1) % n);
+            if (Math.abs(a.getX() - b.getX()) < 1e-9) {
+                if (Math.abs(a.getX() - x) < 1e-9) {
+                    best = choose(best, a.getY(), positive);
+                    best = choose(best, b.getY(), positive);
+                }
+            } else if ((a.getX() <= x && b.getX() >= x) || (b.getX() <= x && a.getX() >= x)) {
+                double k = (x - a.getX()) / (b.getX() - a.getX());
+                best = choose(best, a.getY() + k * (b.getY() - a.getY()), positive);
+            }
+        }
+        return best == null ? new Point2D(u * w, v * h) : new Point2D(x, best);
+    }
+
+    private static Double choose(Double current, double value, boolean positive) {
+        if (current == null) {
+            return value;
+        }
+        return positive ? Math.max(current, value) : Math.min(current, value);
+    }
+
+    private static String contourKind(String type) {
+        return switch (type) {
+            case "Овал", "Круг", "Вариант использования", "Атрибут", "Start / End", "Соединитель",
+                    "Начальный узел", "Конечный узел", "Завершение потока",
+                    "Стартовое событие BPMN", "Конечное событие BPMN", "Промежуточное событие BPMN", "Позиция",
+                    "Позиция с фишкой", "Фишка", "Облако сети", "Маршрутизатор" -> "ELLIPSE";
+            case "Condition", "Решение", "Связь сущностей", "Шлюз (исключ.) BPMN", "Шлюз (паралл.) BPMN" -> "DIAMOND";
+            case "Скруглённый прямоугольник", "Процесс DFD", "Работа IDEF3", "Референт", "Действие", "Состояние",
+                    "Задача BPMN", "Подпроцесс BPMN", "Узел объекта", "Эффект" -> "ROUNDED";
+            case "Терминатор" -> "STADIUM";
+            case "Данные" -> "PARALLELOGRAM";
+            case "Документ" -> "DOCUMENT";
+            case "Подготовка" -> "HEXAGON";
+            case "Ручной ввод" -> "MANUAL_INPUT";
+            case "Дисплей" -> "DISPLAY";
+            case "Передача сигнала" -> "PENTAGON";
+            case "Приём сигнала" -> "CHEVRON";
+            case "Треугольник" -> "TRIANGLE";
+            case "Пакет" -> "PACKAGE";
+            case "Заметка", "Артефакт", "Объект данных BPMN" -> "FOLDED";
+            case "Узел (3D)" -> "CUBE";
+            case "Хранилище данных", "База данных" -> "CYLINDER";
+            default -> "RECT";
+        };
+    }
+
+    private static List<Point2D> contourPolygon(String kind, double w, double h) {
+        List<Point2D> pts = new ArrayList<>();
+        switch (kind) {
+            case "ROUNDED" -> roundedPolygon(pts, w, h, Math.min(14, Math.min(w, h) * 0.2));
+            case "STADIUM" -> roundedPolygon(pts, w, h, Math.min(w, h) / 2);
+            case "DIAMOND" -> {
+                pts.add(new Point2D(w / 2, 0));
+                pts.add(new Point2D(w, h / 2));
+                pts.add(new Point2D(w / 2, h));
+                pts.add(new Point2D(0, h / 2));
+            }
+            case "PARALLELOGRAM" -> {
+                double k = Math.min(w * 0.18, h * 0.4);
+                pts.add(new Point2D(k, 0));
+                pts.add(new Point2D(w, 0));
+                pts.add(new Point2D(w - k, h));
+                pts.add(new Point2D(0, h));
+            }
+            case "DOCUMENT" -> {
+                double k = h * 0.28, yb = h - k;
+                pts.add(new Point2D(0, 0));
+                pts.add(new Point2D(w, 0));
+                pts.add(new Point2D(w, yb));
+                for (int i = 1; i <= 8; i++) {
+                    pts.add(quad(w, yb, w * 0.75, h + k * 0.3, w / 2, yb, i / 8.0));
+                }
+                for (int i = 1; i <= 8; i++) {
+                    pts.add(quad(w / 2, yb, w * 0.25, yb - k * 0.8, 0, yb, i / 8.0));
+                }
+                pts.add(new Point2D(0, 0));
+            }
+            case "HEXAGON" -> {
+                double k = Math.min(w * 0.15, h / 2);
+                pts.add(new Point2D(0, h / 2));
+                pts.add(new Point2D(k, 0));
+                pts.add(new Point2D(w - k, 0));
+                pts.add(new Point2D(w, h / 2));
+                pts.add(new Point2D(w - k, h));
+                pts.add(new Point2D(k, h));
+            }
+            case "CYLINDER" -> {
+                double ry = Math.min(h * 0.12, w * 0.3);
+                pts.add(new Point2D(w, ry));
+                pts.add(new Point2D(w, h - ry));
+                for (int i = 1; i <= 8; i++) {
+                    double a = Math.PI * i / 8.0;
+                    pts.add(new Point2D(w / 2 + w / 2 * Math.cos(a), h - ry + ry * Math.sin(a)));
+                }
+                pts.add(new Point2D(0, ry));
+                for (int i = 1; i <= 8; i++) {
+                    double a = Math.PI + Math.PI * i / 8.0;
+                    pts.add(new Point2D(w / 2 + w / 2 * Math.cos(a), ry + ry * Math.sin(a)));
+                }
+            }
+            case "PACKAGE" -> {
+                double t = Math.min(22, h * 0.2), tw = w * 0.5;
+                pts.add(new Point2D(0, 0));
+                pts.add(new Point2D(tw - 6, 0));
+                pts.add(new Point2D(tw, t));
+                pts.add(new Point2D(w, t));
+                pts.add(new Point2D(w, h));
+                pts.add(new Point2D(0, h));
+            }
+            case "FOLDED" -> {
+                double c = Math.min(12, w / 4);
+                pts.add(new Point2D(0, 0));
+                pts.add(new Point2D(w - c, 0));
+                pts.add(new Point2D(w, c));
+                pts.add(new Point2D(w, h));
+                pts.add(new Point2D(0, h));
+            }
+            case "CUBE" -> {
+                double d = Math.min(12, w / 5);
+                pts.add(new Point2D(0, 0));
+                pts.add(new Point2D(w - d, 0));
+                pts.add(new Point2D(w, d));
+                pts.add(new Point2D(w, h));
+                pts.add(new Point2D(d, h));
+                pts.add(new Point2D(d, d));
+            }
+            case "PENTAGON" -> {
+                double k = Math.min(w * 0.3, h / 2);
+                pts.add(new Point2D(0, 0));
+                pts.add(new Point2D(w - k, 0));
+                pts.add(new Point2D(w, h / 2));
+                pts.add(new Point2D(w - k, h));
+                pts.add(new Point2D(0, h));
+            }
+            case "CHEVRON" -> {
+                double k = Math.min(w * 0.25, h / 2);
+                pts.add(new Point2D(0, 0));
+                pts.add(new Point2D(w - k, 0));
+                pts.add(new Point2D(w, h / 2));
+                pts.add(new Point2D(w - k, h));
+                pts.add(new Point2D(0, h));
+                pts.add(new Point2D(k, h / 2));
+            }
+            case "MANUAL_INPUT" -> {
+                pts.add(new Point2D(0, h * 0.26));
+                pts.add(new Point2D(w, 0));
+                pts.add(new Point2D(w, h));
+                pts.add(new Point2D(0, h));
+            }
+            case "DISPLAY" -> {
+                double a = Math.min(h * 0.5, w * 0.3);
+                pts.add(new Point2D(a, 0));
+                pts.add(new Point2D(w, 0));
+                pts.add(new Point2D(w, h));
+                pts.add(new Point2D(a, h));
+                for (int i = 1; i <= 8; i++) {
+                    pts.add(quad(a, h, -a * 0.5, h, -a * 0.5, h / 2, i / 8.0));
+                }
+                for (int i = 1; i <= 8; i++) {
+                    pts.add(quad(-a * 0.5, h / 2, -a * 0.5, 0, a, 0, i / 8.0));
+                }
+            }
+            case "TRIANGLE" -> {
+                pts.add(new Point2D(w / 2, 0));
+                pts.add(new Point2D(w, h));
+                pts.add(new Point2D(0, h));
+            }
+            default -> {
+                return null;
+            }
+        }
+        return pts;
+    }
+
+    private static void roundedPolygon(List<Point2D> pts, double w, double h, double radius) {
+        double r = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
+        if (r < 1e-6) {
+            pts.add(new Point2D(0, 0));
+            pts.add(new Point2D(w, 0));
+            pts.add(new Point2D(w, h));
+            pts.add(new Point2D(0, h));
+            return;
+        }
+        int steps = 8;
+        double[][] arcs = {{w - r, r, -90}, {w - r, h - r, 0}, {r, h - r, 90}, {r, r, 180}};
+        for (double[] arc : arcs) {
+            for (int i = 0; i <= steps; i++) {
+                double angle = Math.toRadians(arc[2] + 90.0 * i / steps);
+                pts.add(new Point2D(arc[0] + r * Math.cos(angle), arc[1] + r * Math.sin(angle)));
+            }
+        }
+    }
+
+    private static Point2D quad(double x0, double y0, double cx, double cy, double x1, double y1, double t) {
+        double s = 1 - t;
+        return new Point2D(s * s * x0 + 2 * s * t * cx + t * t * x1,
+                s * s * y0 + 2 * s * t * cy + t * t * y1);
     }
 
     /**
@@ -436,10 +791,12 @@ public class NotationShapes {
         return new OvalShape(pos, size);
     }
 
-    /** Элемент с непрозрачным фоном: первая фигура — белое поле габарита (область реагирования на мышь). */
+    /** Элемент с прозрачной областью габарита (реагирует на мышь, но не даёт белого фона вне контура). */
     private static Shape[] block(double w, double h, Shape... parts) {
         ArrayList<Shape> group = new ArrayList<>();
-        group.add(new RectangleShape(new EditablePoint2D(), new EditablePoint2D(w, h), false));
+        RectangleShape hit = new RectangleShape(new EditablePoint2D(), new EditablePoint2D(w, h), false);
+        hit.setFill(Color.TRANSPARENT);
+        group.add(hit);
         group.addAll(Arrays.asList(parts));
         return group.toArray(new Shape[0]);
     }
@@ -490,10 +847,11 @@ public class NotationShapes {
             }
             case "Блок с заголовком" -> {
                 double w = 260, h = 90, t = 24;
-                return block(w, h,
+                return new Shape[]{
+                    new RectangleShape(E(0, 0), E(w, h)),
                     T(E(0, 0), E(w, t), "Заголовок", Pos.TOP_LEFT, 0, true, 6),
                     LN(E(0, t), EX(w, 0), 1.5),
-                    T(E(0, t), E(w, h - t), "Текст", Pos.TOP_LEFT, -1, false, 6));
+                    T(E(0, t), E(w, h - t), "Текст", Pos.TOP_LEFT, -1, false, 6)};
             }
             case "Рамка" -> {
                 double w = 400, h = 300;
@@ -832,6 +1190,156 @@ public class NotationShapes {
                     RECT(E(0, 0), E(w, t), GRAY),
                     T(E(0, 0), E(w, t), "Сущность", Pos.CENTER, -1, true, 0),
                     T(E(0, t), E(w, h - t), "атрибуты", Pos.TOP_LEFT, -2, false, 6));
+            }
+            // ---------- дополнения UML, ERD, IDEF3
+            case "Узел объекта" -> {
+                double w = 160, h = 50;
+                return block(w, h, FIG(PathShape.Kind.ROUNDED, w, h), T(E(6, 0), E(w - 12, h), "Объект"));
+            }
+            case "История (H)" -> {
+                double w = 36, h = 36;
+                return overlay(w, h, OVAL(E(0, 0), E(w, h)), T(E(0, 0), E(w, h), "H", Pos.CENTER, 0, true, 0));
+            }
+            case "Мультизначный атрибут" -> {
+                double w = 140, h = 54;
+                return block(w, h, OVAL(E(0, 0), E(w, h)), OVAL(E(5, 4), E(w - 10, h - 8)),
+                    T(E(w * 0.1, 2), E(w * 0.8, h - 4), "атрибут", Pos.CENTER, -1, false, 0));
+            }
+            case "Узел IDEF3 (X)" -> {
+                double w = 36, h = 36;
+                return new Shape[]{new RectangleShape(E(0, 0), E(w, h)), T(E(0, 0), E(w, h), "X", Pos.CENTER, 0, true, 0)};
+            }
+            case "Узел IDEF3 (&)" -> {
+                double w = 36, h = 36;
+                return new Shape[]{new RectangleShape(E(0, 0), E(w, h)), T(E(0, 0), E(w, h), "&", Pos.CENTER, 0, true, 0)};
+            }
+            case "Узел IDEF3 (O)" -> {
+                double w = 36, h = 36;
+                return new Shape[]{new RectangleShape(E(0, 0), E(w, h)), T(E(0, 0), E(w, h), "O", Pos.CENTER, 0, true, 0)};
+            }
+
+            // ---------- BPMN
+            case "Стартовое событие BPMN" -> {
+                double w = 54, h = 54;
+                return block(w, h, OVAL(E(0, 0), E(w, h)),
+                    T(E(4, 0), E(w - 8, h), "Старт", Pos.CENTER, -3, false, 0));
+            }
+            case "Конечное событие BPMN" -> {
+                double w = 54, h = 54;
+                OvalShape oval = OVAL(E(0, 0), E(w, h));
+                oval.setStrokeWidth(3.0);
+                return block(w, h, oval, T(E(4, 0), E(w - 8, h), "Конец", Pos.CENTER, -3, false, 0));
+            }
+            case "Промежуточное событие BPMN" -> {
+                double w = 58, h = 58;
+                return block(w, h, OVAL(E(0, 0), E(w, h)), OVAL(E(4, 4), E(w - 8, h - 8)),
+                    T(E(6, 0), E(w - 12, h), "Событие", Pos.CENTER, -4, false, 0));
+            }
+            case "Задача BPMN" -> {
+                double w = 170, h = 60;
+                return block(w, h, FIG(PathShape.Kind.ROUNDED, w, h), T(E(6, 0), E(w - 12, h), "Задача"));
+            }
+            case "Подпроцесс BPMN" -> {
+                double w = 180, h = 64;
+                return block(w, h, FIG(PathShape.Kind.ROUNDED, w, h), T(E(6, 0), E(w - 12, h), "Подпроцесс"));
+            }
+            case "Шлюз (исключ.) BPMN" -> {
+                double w = 70, h = 70;
+                return block(w, h, new DiamondShape(E(0, 0), E(w, h)), T(E(0, 0), E(w, h), "X", Pos.CENTER, 1, true, 0));
+            }
+            case "Шлюз (паралл.) BPMN" -> {
+                double w = 70, h = 70;
+                return block(w, h, new DiamondShape(E(0, 0), E(w, h)), T(E(0, 0), E(w, h), "+", Pos.CENTER, 1, true, 0));
+            }
+            case "Пул BPMN" -> {
+                double w = 380, h = 160, t = 34;
+                TextShape head = T(F(0, 0), EY(t, h), "Пул", Pos.CENTER, 0, true, 2);
+                head.setRotate(90);
+                return block(w, h,
+                    new RectangleShape(E(0, 0), E(w, h)),
+                    LN(F(t, 0), EY(0, h), 1.5),
+                    head,
+                    T(E(t, 0), E(w - t, h), "Дорожка процесса", Pos.TOP_LEFT, -1, false, 8));
+            }
+            case "Дорожка BPMN" -> {
+                double w = 360, h = 90;
+                return block(w, h, new RectangleShape(E(0, 0), E(w, h)), T(E(8, 0), E(w - 16, h), "Дорожка", Pos.TOP_LEFT, -1, false, 4));
+            }
+            case "Объект данных BPMN" -> {
+                double w = 140, h = 70;
+                return new Shape[]{FIG(PathShape.Kind.FOLDED, w, h),
+                    T(E(4, 4), E(w - 8, h - 8), "Данные", Pos.CENTER, -1, false, 2)};
+            }
+            case "Хранилище данных BPMN" -> {
+                double w = 90, h = 100, r = Math.min(h * 0.12, w * 0.3);
+                return block(w, h, FIG(PathShape.Kind.CYLINDER, w, h),
+                    T(E(8, r), E(w - 16, h - 2 * r), "БД", Pos.CENTER, 0, false, 0));
+            }
+
+            // ---------- сети Петри
+            case "Позиция" -> {
+                double w = 68, h = 68;
+                return block(w, h, OVAL(E(0, 0), E(w, h)), T(E(10, 0), E(w - 20, h), "P1", Pos.CENTER, -1, false, 0));
+            }
+            case "Позиция с фишкой" -> {
+                double w = 70, h = 70;
+                return block(w, h, OVAL(E(0, 0), E(w, h)),
+                    new PathShape(PathShape.Kind.DOT, E(25, 32), E(20, 20)),
+                    T(E(10, 4), E(w - 20, 22), "P1", Pos.CENTER, -3, false, 0));
+            }
+            case "Фишка" -> {
+                return new Shape[]{FIG(PathShape.Kind.DOT, 22, 22)};
+            }
+            case "Переход" -> {
+                double w = 110, h = 16;
+                return new Shape[]{new RectangleShape(E(0, 0), E(w, h))};
+            }
+
+            // ---------- схема сети
+            case "Сервер" -> {
+                double w = 110, h = 130;
+                return block(w, h, new RectangleShape(E(0, 0), E(w, h)),
+                    T(E(6, 0), E(w - 12, h), "Сервер", Pos.CENTER, -1, false, 2));
+            }
+            case "Рабочая станция" -> {
+                double w = 160, h = 86;
+                return block(w, h, new RectangleShape(E(0, 0), E(w, h)),
+                    T(E(6, 0), E(w - 12, h), "Рабочая станция", Pos.CENTER, -1, false, 2));
+            }
+            case "Маршрутизатор" -> {
+                double w = 130, h = 70;
+                return block(w, h, OVAL(E(0, 0), E(w, h)),
+                    T(E(8, 0), E(w - 16, h), "Маршрутизатор", Pos.CENTER, -3, false, 0));
+            }
+            case "Коммутатор" -> {
+                double w = 150, h = 54;
+                return block(w, h, new RectangleShape(E(0, 0), E(w, h)),
+                    T(E(4, 0), E(w - 8, h), "Коммутатор", Pos.CENTER, -1, false, 0));
+            }
+            case "Облако сети" -> {
+                double w = 170, h = 90;
+                return block(w, h, OVAL(E(0, 0), E(w, h)),
+                    T(E(14, 0), E(w - 28, h), "Облако", Pos.CENTER, 0, false, 0));
+            }
+            case "База данных" -> {
+                double w = 100, h = 110, r = Math.min(h * 0.12, w * 0.3);
+                return block(w, h, FIG(PathShape.Kind.CYLINDER, w, h),
+                    T(E(8, r), E(w - 16, h - 2 * r), "БД", Pos.CENTER, -1, false, 0));
+            }
+
+            // ---------- диаграмма Исикавы
+            case "Эффект" -> {
+                double w = 210, h = 60;
+                return block(w, h, FIG(PathShape.Kind.ROUNDED, w, h),
+                    T(E(6, 0), E(w - 12, h), "Эффект", Pos.CENTER, 0, true, 0));
+            }
+            case "Категория причин" -> {
+                double w = 160, h = 52;
+                return block(w, h, new RectangleShape(E(0, 0), E(w, h)),
+                    T(E(4, 0), E(w - 8, h), "Категория", Pos.CENTER, -1, true, 0));
+            }
+            case "Причина" -> {
+                return new Shape[]{T(E(0, 0), E(180, 22), "Причина", Pos.TOP_LEFT, 0, false, 2)};
             }
         }
         return null;

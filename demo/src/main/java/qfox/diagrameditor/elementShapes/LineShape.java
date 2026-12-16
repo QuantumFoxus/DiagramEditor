@@ -76,6 +76,7 @@ public class LineShape implements Shape {
         } else {
             line.getStrokeDashArray().clear();
         }
+        line.setStroke(CanvasPalette.ink());
         line.setStrokeWidth(strokeWidth > 0 ? strokeWidth : (bold ? 2 : 1));
         return line;
     }

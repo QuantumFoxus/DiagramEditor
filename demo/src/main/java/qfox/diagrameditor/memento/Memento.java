@@ -82,6 +82,9 @@ public class Memento implements Serializable {
         public final Boolean bold;
         public final Boolean italic;
 
+        // Ортогональность связи: null — как у типа связи (и в файлах прежних версий).
+        public final Boolean orthogonal;
+
         public ElementData(String type, double posX, double posY, double sizeX, double sizeY, String[] texts) {
             this(type, posX, posY, sizeX, sizeY, texts, null, null, null, null, null, null, null, null);
         }
@@ -97,6 +100,14 @@ public class Memento implements Serializable {
                            List<double[]> points, Integer fromIndex, Integer toIndex,
                            double[] fromAnchor, double[] toAnchor, double[][] labelOffsets,
                            Boolean bold, Boolean italic) {
+            this(type, posX, posY, sizeX, sizeY, texts, points, fromIndex, toIndex,
+                    fromAnchor, toAnchor, labelOffsets, bold, italic, null);
+        }
+
+        public ElementData(String type, double posX, double posY, double sizeX, double sizeY, String[] texts,
+                           List<double[]> points, Integer fromIndex, Integer toIndex,
+                           double[] fromAnchor, double[] toAnchor, double[][] labelOffsets,
+                           Boolean bold, Boolean italic, Boolean orthogonal) {
             this.type = type;
             this.posX = posX;
             this.posY = posY;
@@ -111,6 +122,7 @@ public class Memento implements Serializable {
             this.labelOffsets = labelOffsets;
             this.bold = bold;
             this.italic = italic;
+            this.orthogonal = orthogonal;
         }
     }
 }

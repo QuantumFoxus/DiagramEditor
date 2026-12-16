@@ -28,6 +28,7 @@
     -fx-canvas-host: #dce1e7;
     -fx-sheet-bg: #ffffff;
     -fx-sheet-border: #94a1b1;
+    -fx-canvas-text: #101010;
 }
 
 /* ------------------------------------------------------------------ тёмная тема */
@@ -51,8 +52,9 @@
     -fx-palette-icon-border: #526074;
     -fx-hint-bg: #222a34e0;
     -fx-canvas-host: #11151b;
-    -fx-sheet-bg: #ffffff;
+    -fx-sheet-bg: #1c2129;
     -fx-sheet-border: #3b4858;
+    -fx-canvas-text: #e6edf3;
 }
 
 /* ------------------------------------------------------------------ панели */
@@ -88,9 +90,9 @@
     -fx-border-color: -fx-sheet-border;
 }
 
-/* надписи на листе холста всегда тёмные: лист остаётся светлым в обеих темах */
+/* надписи на листе холста следуют теме */
 .canvas-sheet .label {
-    -fx-text-fill: #101010;
+    -fx-text-fill: -fx-canvas-text;
 }
 
 /* номер выделенного элемента (при выделении до трёх элементов) */
@@ -144,8 +146,20 @@
 }
 
 .elements-accordion .scroll-pane,
-.elements-accordion .scroll-pane > .viewport {
+.elements-accordion .scroll-pane > .viewport,
+.palette-scroll,
+.palette-scroll > .viewport {
     -fx-background-color: transparent;
+}
+
+.palette-scroll {
+    -fx-border-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.elements-accordion {
+    -fx-pref-width: 290;
 }
 
 .filter-field {
@@ -158,7 +172,10 @@
     -fx-background-color: transparent;
     -fx-background-radius: 6;
     -fx-text-fill: -fx-chrome-text;
-    -fx-padding: 3 10 3 6;
+    -fx-padding: 5 3 5 3;
+    -fx-font-size: 11.5px;
+    -fx-alignment: center;
+    -fx-text-alignment: center;
     -fx-cursor: hand;
 }
 
