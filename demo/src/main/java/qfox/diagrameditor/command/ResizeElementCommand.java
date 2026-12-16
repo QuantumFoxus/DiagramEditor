@@ -2,6 +2,8 @@ package qfox.diagrameditor.command;
 
 import qfox.diagrameditor.elements.Diagram;
 import qfox.diagrameditor.elements.DiagramElement;
+import qfox.diagrameditor.elements.DiagramNode;
+import qfox.diagrameditor.imp.NodeFit;
 
 import javafx.geometry.Point2D;
 
@@ -21,7 +23,11 @@ public class ResizeElementCommand implements Command {
 
     @Override
     public void execute() {
-        element.setSize(newSize);
+        if (element instanceof DiagramNode node) {
+            element.setSize(NodeFit.fitSize(node, newSize));
+        } else {
+            element.setSize(newSize);
+        }
     }
 
     @Override

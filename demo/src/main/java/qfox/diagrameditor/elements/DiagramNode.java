@@ -212,6 +212,11 @@ public class DiagramNode implements DiagramElement {
         return size;
     }
 
+    /** Исходный размер фигуры: нижняя граница при растягивании угловыми маркерами. */
+    public Point2D getBaseSize() {
+        return baseSize;
+    }
+
     @Override
     public void setSize(Point2D size) {
         updateShapes(size);

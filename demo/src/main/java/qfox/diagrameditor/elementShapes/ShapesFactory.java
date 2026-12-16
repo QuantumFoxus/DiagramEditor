@@ -152,48 +152,48 @@ public class ShapesFactory {
         if (name.equals(BLOCK_TYPE[5])) { // UML Class 1 field
             Shape[] shape = {
                 new RectangleShape(new EditablePoint2D(), new EditablePoint2D(100, 100)),
-                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 20, true, false), "class"),
-                new LineShape(new EditablePoint2D(0, 20, false, false), new EditablePoint2D(100, 0, true, false), false, true),
-                new TextShape(new EditablePoint2D(0, 20, false, false), new EditablePoint2D(100, 80), "-\n-\n-", true)
+                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 20), "class"),
+                new LineShape(new EditablePoint2D(0, 20), new EditablePoint2D(100, 0), false, true),
+                new TextShape(new EditablePoint2D(0, 20), new EditablePoint2D(100, 80), "-\n-\n-", true)
             };
             return shape;
         }
         if (name.equals(BLOCK_TYPE[6])) { // UML Class 2 fields
             Shape[] shape = {
                 new RectangleShape(new EditablePoint2D(), new EditablePoint2D(100, 100)),
-                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 20, true, false), "class"),
-                new LineShape(new EditablePoint2D(0, 20, false, false), new EditablePoint2D(100, 0, true, false), false, true),
-                new TextShape(new EditablePoint2D(0, 20, false, false), new EditablePoint2D(100, 40), "-\n-\n-", true),
-                new LineShape(new EditablePoint2D(0, 60, false, true), new EditablePoint2D(100, 0, true, true), false, true),
-                new TextShape(new EditablePoint2D(0, 60, false, true), new EditablePoint2D(100, 40), "+\n+\n+", true)
+                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 20), "class"),
+                new LineShape(new EditablePoint2D(0, 20), new EditablePoint2D(100, 0), false, true),
+                new TextShape(new EditablePoint2D(0, 20), new EditablePoint2D(100, 40), "-\n-\n-", true),
+                new LineShape(new EditablePoint2D(0, 60), new EditablePoint2D(100, 0), false, true),
+                new TextShape(new EditablePoint2D(0, 60), new EditablePoint2D(100, 40), "+\n+\n+", true)
             };
             return shape;
         }
         if (name.equals(BLOCK_TYPE[7])) { // UML Abstract class
             Shape[] shape = {
                 new RectangleShape(new EditablePoint2D(), new EditablePoint2D(100, 120)),
-                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 40, true, false), "<<abstract>>\nclass"),
-                new LineShape(new EditablePoint2D(0, 40, false, false), new EditablePoint2D(100, 0, true, false), false, true),
-                new TextShape(new EditablePoint2D(0, 40, false, false), new EditablePoint2D(100, 40), "-\n-\n-", true),
-                new LineShape(new EditablePoint2D(0, 80, false, true), new EditablePoint2D(100, 0, true, true), false, true),
-                new TextShape(new EditablePoint2D(0, 80, false, true), new EditablePoint2D(100, 40), "+\n+\n+", true)
+                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 40), "<<abstract>>\nclass"),
+                new LineShape(new EditablePoint2D(0, 40), new EditablePoint2D(100, 0), false, true),
+                new TextShape(new EditablePoint2D(0, 40), new EditablePoint2D(100, 40), "-\n-\n-", true),
+                new LineShape(new EditablePoint2D(0, 80), new EditablePoint2D(100, 0), false, true),
+                new TextShape(new EditablePoint2D(0, 80), new EditablePoint2D(100, 40), "+\n+\n+", true)
             };
             return shape;
         }
         if (name.equals(BLOCK_TYPE[8])) { // UML Interface
             Shape[] shape = {
                 new RectangleShape(new EditablePoint2D(), new EditablePoint2D(100, 120)),
-                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 40, true, false), "<<interface>>\ninterface"),
-                new LineShape(new EditablePoint2D(0, 40, false, false), new EditablePoint2D(100, 0, true, false), false, true),
-                new TextShape(new EditablePoint2D(0, 40, false, false), new EditablePoint2D(100, 80), "+\n+\n+", true)
+                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 40), "<<interface>>\ninterface"),
+                new LineShape(new EditablePoint2D(0, 40), new EditablePoint2D(100, 0), false, true),
+                new TextShape(new EditablePoint2D(0, 40), new EditablePoint2D(100, 80), "+\n+\n+", true)
             };
             return shape;
         }
         if (name.equals(BLOCK_TYPE[9])) { // UML Enumeration
             Shape[] shape = {
                 new RectangleShape(new EditablePoint2D(), new EditablePoint2D(100, 120)),
-                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 40, true, false), "<<enumeration>>\nenum"),
-                new LineShape(new EditablePoint2D(0, 40, true, false), new EditablePoint2D(100, 0, true, false), false, true),
+                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 40), "<<enumeration>>\nenum"),
+                new LineShape(new EditablePoint2D(0, 40), new EditablePoint2D(100, 0), true, false),
                 new TextShape(new EditablePoint2D(0, 40), new EditablePoint2D(100, 80), "", true)
             };
             return shape;

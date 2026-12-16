@@ -1,6 +1,7 @@
 package qfox.diagrameditor.app;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -16,16 +17,22 @@ import qfox.diagrameditor.elementShapes.ConnectorShape;
 import qfox.diagrameditor.elementShapes.LinkTextShape;
 import qfox.diagrameditor.elementShapes.Shape;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
+import qfox.diagrameditor.elementShapes.TextShape;
 import qfox.diagrameditor.elements.ConnectorState;
 import qfox.diagrameditor.elements.DiagramConnector;
 import qfox.diagrameditor.elements.DiagramElement;
 import qfox.diagrameditor.elements.DiagramNode;
+import qfox.diagrameditor.imp.NodeFit;
+import javafx.application.Platform;
 import javafx.geometry.Point2D;
 import javafx.geometry.Pos;
 import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextArea;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
@@ -52,6 +59,9 @@ public class CanvasView {
     /** Что редактируется перетаскиванием маркера. */
     private enum Edit { NONE, END_FROM, END_TO, POINT, LABEL }
 
+    /** Угол, за который растягивается блок. */
+    private enum Corner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
+
     private DiagramElement selectedElement;
     private final Set<DiagramElement> selectedElements = new LinkedHashSet<>();
     private final Map<DiagramElement, StackPane> selectionBadges = new LinkedHashMap<>();
@@ -60,6 +70,8 @@ public class CanvasView {
     private javafx.scene.shape.Shape selectionRect;
     private Circle selectedFrom;
     private Circle selectedTo;
+    private Circle selectedTopRight;
+    private Circle selectedBottomLeft;
     private final List<Circle> pointHandles = new ArrayList<>();
     private DiagramElement draggedElement;
     private final Map<DiagramElement, List<Node>> elementNodes = new HashMap<>();
@@ -104,6 +116,14 @@ public class CanvasView {
     private ConnectorState editBefore;                     // состояние связи до редактирования (для отмены)
     private int editIndex;                                 // номер промежуточной точки или подписи
 
+    // редактирование текста прямо на блоке
+    private TextArea inlineEditor;
+    private DiagramNode inlineNode;
+    private int inlineTextIndex;
+    private String[] inlineBeforeTexts;
+    private Point2D inlineBeforeSize;
+    private boolean inlineClosing;
+
     public CanvasView() {
     }
 
@@ -122,6 +142,7 @@ public class CanvasView {
         if (canvasPane != pane) {
             attach(pane);
         }
+        discardInlineEdit();
         this.elements = elements;
         removeResizePreview();
         canvasPane.getChildren().clear();
@@ -160,6 +181,17 @@ public class CanvasView {
 
     private void attach(Pane pane) {
         canvasPane = pane;
+
+        // щелчок мимо редактора текста на блоке завершает правку
+        canvasPane.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
+            if (inlineEditor != null) {
+                Node pick = e.getPickResult() == null ? null : e.getPickResult().getIntersectedNode();
+                if (!isEditorTarget(pick)) {
+                    finishInlineEdit();
+                    e.consume();
+                }
+            }
+        });
 
         // проведение связи: нажать в начале (на узле или на холсте) и отпустить в конце
         canvasPane.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
@@ -353,15 +385,25 @@ public class CanvasView {
     }
 
     private void renderNode(DiagramElement element) {
-        ArrayList<Node> nodes = new ArrayList<>();
-        for (Shape s : element.getShape()) {
-            Node node = s.render(element.getPosition());
-            node.setPickOnBounds(false);
-            canvasPane.getChildren().add(node);
-            nodes.add(node);
-            makeInteractive(node, element);
-        }
+        ArrayList<Node> nodes = buildNodeNodes(element);
+        canvasPane.getChildren().addAll(nodes);
         elementNodes.put(element, nodes);
+    }
+
+    /** Фигуры узла с обработчиками мыши; номер фигуры нужен для выбора редактируемого поля текста. */
+    private ArrayList<Node> buildNodeNodes(DiagramElement element) {
+        ArrayList<Node> nodes = new ArrayList<>();
+        Shape[] shapes = element.getShape();
+        for (int shapeIndex = 0; shapeIndex < shapes.length; shapeIndex++) {
+            Node node = shapes[shapeIndex].render(element.getPosition());
+            if (node == null) {
+                continue;
+            }
+            node.setPickOnBounds(false);
+            nodes.add(node);
+            makeInteractive(node, element, shapeIndex);
+        }
+        return nodes;
     }
 
     /** Узлы одной связи: невидимая полоса для выбора щелчком, линия с наконечниками и подписи. */
@@ -481,6 +523,7 @@ public class CanvasView {
 
     private boolean isHandle(Node node) {
         return node == selectionRect || node == selectedFrom || node == selectedTo
+                || node == selectedTopRight || node == selectedBottomLeft || node == inlineEditor
                 || pointHandles.contains(node) || multiOutlines.containsValue(node);
     }
 
@@ -616,7 +659,7 @@ public class CanvasView {
 
     // ------------------------------------------------------------------ работа мышью с узлами
 
-    private void makeInteractive(Node node, DiagramElement element) {
+    private void makeInteractive(Node node, DiagramElement element, int shapeIndex) {
         node.setUserData(element);
 
         node.setOnMouseClicked(e -> {
@@ -633,6 +676,9 @@ public class CanvasView {
                 if (listener != null) {
                     listener.onElementDoubleClicked(element);
                 }
+                if (element instanceof DiagramNode diagramNode) {
+                    startInlineEdit(diagramNode, shapeIndex);
+                }
             } else if (!(selectedElements.contains(element) && selectedElements.size() > 1)) {
                 select(element);            // щелчок по одному из группы сохраняет групповое выделение
             }
@@ -641,6 +687,11 @@ public class CanvasView {
 
         node.setOnMousePressed(e -> {
             if (e.getButton() != MouseButton.PRIMARY) {
+                return;
+            }
+            if (inlineEditor != null) {
+                finishInlineEdit();
+                e.consume();
                 return;
             }
             if (e.isControlDown()) {
@@ -690,6 +741,271 @@ public class CanvasView {
         });
     }
 
+    // ------------------------------------------------------------------ редактирование текста на блоке
+
+    private int textIndexForShape(DiagramNode node, int shapeIndex) {
+        Shape[] shapes = node.getShape();
+        int textIndex = 0;
+        int firstText = -1;
+        for (int i = 0; i < shapes.length; i++) {
+            if (shapes[i] instanceof TextShape) {
+                if (firstText < 0) {
+                    firstText = textIndex;
+                }
+                if (i == shapeIndex) {
+                    return textIndex;
+                }
+                textIndex++;
+            }
+        }
+        return firstText;
+    }
+
+    private TextShape textShapeFor(DiagramNode node, int textIndex) {
+        if (textIndex < 0) {
+            return null;
+        }
+        int index = 0;
+        for (Shape shape : node.getShape()) {
+            if (shape instanceof TextShape text) {
+                if (index == textIndex) {
+                    return text;
+                }
+                index++;
+            }
+        }
+        return null;
+    }
+
+    private boolean isEditorTarget(Node target) {
+        for (Node n = target; n != null; n = n.getParent()) {
+            if (n == inlineEditor) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void raiseInlineEditor() {
+        if (inlineEditor != null && canvasPane != null) {
+            canvasPane.getChildren().remove(inlineEditor);
+            canvasPane.getChildren().add(inlineEditor);
+        }
+    }
+
+    private void positionInlineEditor() {
+        if (inlineEditor == null || inlineNode == null) {
+            return;
+        }
+        Point2D nodePos = inlineNode.getPosition();
+        double x = nodePos.getX(), y = nodePos.getY();
+        double w = Math.max(24, inlineNode.getSize().getX());
+        double h = Math.max(20, inlineNode.getSize().getY());
+        double rotate = 0;
+        TextShape text = textShapeFor(inlineNode, inlineTextIndex);
+        if (text != null) {
+            x += text.getPos().getX();
+            y += text.getPos().getY();
+            double tw = Math.max(1, Math.abs(text.getSize().getX()));
+            double th = Math.max(1, Math.abs(text.getSize().getY()));
+            rotate = text.getRotate();
+            if (Math.abs(rotate) == 90) {
+                // повёрнутая надпись занимает габарит с переставленными сторонами
+                double cx = x + tw / 2, cy = y + th / 2;
+                w = Math.max(24, th);
+                h = Math.max(20, tw);
+                x = cx - w / 2;
+                y = cy - h / 2;
+            } else {
+                w = Math.max(24, tw);
+                h = Math.max(20, th);
+            }
+        }
+        inlineEditor.setRotate(rotate);
+        inlineEditor.setLayoutX(x);
+        inlineEditor.setLayoutY(y);
+        inlineEditor.setPrefWidth(w);
+        inlineEditor.setPrefHeight(h);
+        inlineEditor.setMaxSize(w, h);
+    }
+
+    private void startInlineEdit(DiagramNode node, int shapeIndex) {
+        if (inlineEditor != null) {
+            finishInlineEdit();
+        }
+        String[] texts = node.getTexts();
+        if (texts == null || texts.length == 0) {
+            return;
+        }
+        int textIndex = textIndexForShape(node, shapeIndex);
+        if (textIndex < 0 || textIndex >= texts.length) {
+            textIndex = 0;
+        }
+        inlineNode = node;
+        inlineTextIndex = textIndex;
+        inlineBeforeTexts = texts.clone();
+        inlineBeforeSize = node.getSize();
+        inlineClosing = false;
+
+        TextArea area = new TextArea(texts[textIndex] == null ? "" : texts[textIndex]);
+        inlineEditor = area;
+        area.getStyleClass().add("inline-editor");
+        area.setWrapText(true);
+        area.setMinSize(0, 0);
+        TextShape textShape = textShapeFor(node, textIndex);
+        if (textShape != null) {
+            area.setFont(textShape.getFont());
+        }
+        area.textProperty().addListener((obs, oldText, newText) -> {
+            if (inlineEditor == area && !inlineClosing) {
+                applyInlineText(newText);
+            }
+        });
+        area.addEventFilter(KeyEvent.KEY_PRESSED, ev -> {
+            if (inlineEditor != area) {
+                return;
+            }
+            if (ev.getCode() == KeyCode.ESCAPE) {
+                cancelInlineEdit();
+                ev.consume();
+            } else if (ev.isControlDown() && ev.getCode() == KeyCode.ENTER) {
+                finishInlineEdit();
+                ev.consume();
+            }
+        });
+        area.focusedProperty().addListener((obs, was, now) -> {
+            if (!now && inlineEditor == area && !inlineClosing) {
+                Platform.runLater(() -> {
+                    if (inlineEditor == area) {
+                        finishInlineEdit();
+                    }
+                });
+            }
+        });
+        canvasPane.getChildren().add(area);
+        positionInlineEditor();
+        area.toFront();
+        Platform.runLater(() -> {
+            if (inlineEditor == area) {
+                area.requestFocus();
+                area.selectAll();
+            }
+        });
+    }
+
+    /** Живое изменение текста: блок сразу подстраивается под надпись, не дожидаясь кнопки «Применить». */
+    private void applyInlineText(String value) {
+        if (inlineNode == null || inlineEditor == null || inlineClosing) {
+            return;
+        }
+        String[] current = inlineBeforeTexts.clone();
+        current[inlineTextIndex] = value == null ? "" : value;
+        inlineNode.setSize(inlineBeforeSize);
+        inlineNode.setTexts(current);
+        Point2D fitted = NodeFit.fitSize(inlineNode, inlineBeforeSize);
+        inlineNode.setSize(fitted);
+        refreshNodeView(inlineNode);
+    }
+
+    /** Перерисовывает один узел и его связи, не трогая открытый поверх блока редактор текста. */
+    private void refreshNodeView(DiagramNode node) {
+        List<Node> old = elementNodes.get(node);
+        int index = -1;
+        if (old != null && !old.isEmpty()) {
+            index = canvasPane.getChildren().indexOf(old.get(0));
+            canvasPane.getChildren().removeAll(old);
+        }
+        ArrayList<Node> fresh = buildNodeNodes(node);
+        if (index < 0 || index > canvasPane.getChildren().size()) {
+            index = firstNodeIndex();
+        }
+        canvasPane.getChildren().addAll(index, fresh);
+        elementNodes.put(node, fresh);
+        for (DiagramElement connected : new ArrayList<>(node.getConnectedElements())) {
+            if (connected instanceof DiagramConnector dc && elements.contains(dc)) {
+                redrawConnector(dc);
+            }
+        }
+        updateSelection();
+        raiseInlineEditor();
+        positionInlineEditor();
+    }
+
+    private void finishInlineEdit() {
+        if (inlineEditor == null) {
+            return;
+        }
+        TextArea editor = inlineEditor;
+        DiagramNode node = inlineNode;
+        String[] beforeTexts = inlineBeforeTexts;
+        Point2D beforeSize = inlineBeforeSize;
+        String[] finalTexts = node.getTexts().clone();
+        Point2D finalSize = node.getSize();
+        boolean changed = !Arrays.equals(finalTexts, beforeTexts)
+                || finalSize.getX() != beforeSize.getX() || finalSize.getY() != beforeSize.getY();
+        inlineClosing = true;
+        inlineEditor = null;
+        inlineNode = null;
+        inlineBeforeTexts = null;
+        inlineBeforeSize = null;
+        canvasPane.getChildren().remove(editor);
+        inlineClosing = false;
+        if (changed && listener != null) {
+            // команда запоминает состояние «до», поэтому возвращаем его и передаём итог
+            node.setSize(beforeSize);
+            node.setTexts(beforeTexts);
+            listener.onElementUpdated(node, null, finalSize, finalTexts);
+        } else {
+            refreshNodeView(node);
+        }
+    }
+
+    private void cancelInlineEdit() {
+        if (inlineEditor == null) {
+            return;
+        }
+        TextArea editor = inlineEditor;
+        DiagramNode node = inlineNode;
+        String[] beforeTexts = inlineBeforeTexts;
+        Point2D beforeSize = inlineBeforeSize;
+        inlineClosing = true;
+        inlineEditor = null;
+        inlineNode = null;
+        inlineBeforeTexts = null;
+        inlineBeforeSize = null;
+        canvasPane.getChildren().remove(editor);
+        inlineClosing = false;
+        if (node != null) {
+            node.setSize(beforeSize);
+            node.setTexts(beforeTexts);
+            refreshNodeView(node);
+        }
+    }
+
+    /** Убирает редактор при полной перерисовке холста и возвращает исходный вид блока. */
+    private void discardInlineEdit() {
+        if (inlineEditor == null) {
+            return;
+        }
+        TextArea editor = inlineEditor;
+        DiagramNode node = inlineNode;
+        String[] beforeTexts = inlineBeforeTexts;
+        Point2D beforeSize = inlineBeforeSize;
+        inlineClosing = true;
+        inlineEditor = null;
+        inlineNode = null;
+        inlineBeforeTexts = null;
+        inlineBeforeSize = null;
+        inlineClosing = false;
+        if (canvasPane != null) {
+            canvasPane.getChildren().remove(editor);
+        }
+        if (node != null) {
+            node.setSize(beforeSize);
+            node.setTexts(beforeTexts);
+        }
+    }
+
     /** Сдвиг мыши в координатах холста (с учётом масштаба). */
     private Point2D dragDelta(MouseEvent e) {
         Point2D start = canvasPane.sceneToLocal(dragStartX, dragStartY);
@@ -733,10 +1049,12 @@ public class CanvasView {
         if (selectionRect != null) {
             selectionRect.setTranslateX(tx);
             selectionRect.setTranslateY(ty);
-            selectedFrom.setTranslateX(tx);
-            selectedFrom.setTranslateY(ty);
-            selectedTo.setTranslateX(tx);
-            selectedTo.setTranslateY(ty);
+            for (Circle handle : allCornerHandles()) {
+                if (handle != null) {
+                    handle.setTranslateX(tx);
+                    handle.setTranslateY(ty);
+                }
+            }
         }
         StackPane selectedBadge = selectionBadges.get(element);
         if (selectedBadge != null) {
@@ -1183,6 +1501,9 @@ public class CanvasView {
     // ------------------------------------------------------------------ выделение
 
     public void select(DiagramElement element) {
+        if (inlineEditor != null) {
+            finishInlineEdit();
+        }
         applySelection(List.of(element));
         if (listener != null) {
             listener.onElementSelected(element);
@@ -1191,6 +1512,9 @@ public class CanvasView {
 
     /** Ctrl+щелчок: добавляет элемент в выделение или убирает его; порядок выделения сохраняется. */
     public void toggleSelection(DiagramElement element) {
+        if (inlineEditor != null) {
+            finishInlineEdit();
+        }
         if (selectedElements.contains(element)) {
             selectedElements.remove(element);
         } else {
@@ -1212,6 +1536,9 @@ public class CanvasView {
 
     /** Заменяет выделение группой элементов (область) и сообщает панели параметров. */
     public void selectMultiple(Collection<DiagramElement> elements) {
+        if (inlineEditor != null) {
+            finishInlineEdit();
+        }
         if (elements == null || elements.isEmpty()) {
             unselect();
             return;
@@ -1264,6 +1591,9 @@ public class CanvasView {
     }
 
     public void unselect() {
+        if (inlineEditor != null) {
+            finishInlineEdit();
+        }
         selectedElements.clear();
         selectedElement = null;
         draggedElement = null;
@@ -1376,9 +1706,11 @@ public class CanvasView {
         selectionRect.getStrokeDashArray().setAll(6.0);
         selectionRect.setMouseTransparent(true);
 
-        selectedFrom = cornerHandle(pos, single, true);
-        selectedTo = cornerHandle(pos.add(size), single, false);
-        canvasPane.getChildren().addAll(selectionRect, selectedFrom, selectedTo);
+        selectedFrom = cornerHandle(pos, single, Corner.TOP_LEFT);
+        selectedTo = cornerHandle(pos.add(size), single, Corner.BOTTOM_RIGHT);
+        selectedTopRight = cornerHandle(new Point2D(pos.getX() + size.getX(), pos.getY()), single, Corner.TOP_RIGHT);
+        selectedBottomLeft = cornerHandle(new Point2D(pos.getX(), pos.getY() + size.getY()), single, Corner.BOTTOM_LEFT);
+        canvasPane.getChildren().addAll(selectionRect, selectedFrom, selectedTo, selectedTopRight, selectedBottomLeft);
         addSelectionBadges();
     }
 
@@ -1460,8 +1792,17 @@ public class CanvasView {
         }
     }
 
+    private List<Circle> allCornerHandles() {
+        List<Circle> list = new ArrayList<>(4);
+        if (selectedFrom != null) list.add(selectedFrom);
+        if (selectedTo != null) list.add(selectedTo);
+        if (selectedTopRight != null) list.add(selectedTopRight);
+        if (selectedBottomLeft != null) list.add(selectedBottomLeft);
+        return list;
+    }
+
     /** Угловой маркер узла: перетаскиванием узел растягивается; во время протяжки виден прозрачный предпросмотр. */
-    private Circle cornerHandle(Point2D at, DiagramElement element, boolean topLeft) {
+    private Circle cornerHandle(Point2D at, DiagramElement element, Corner corner) {
         Circle handle = new Circle(at.getX(), at.getY(), SELECTION_POLYGON_OFFSET, Color.DODGERBLUE);
         handle.setFill(Color.TRANSPARENT);
         handle.setStroke(Color.DODGERBLUE);
@@ -1476,21 +1817,21 @@ public class CanvasView {
             Point2D d = dragDelta(e);
             handle.setCenterX(handle.getCenterX() + d.getX());
             handle.setCenterY(handle.getCenterY() + d.getY());
-            Point2D[] bounds = resizeBounds(element, topLeft,
+            Point2D[] bounds = resizeBounds(element, corner,
                     new Point2D(handle.getCenterX(), handle.getCenterY()));
             showResizePreview(element, bounds[0], bounds[1]);
             e.consume();
         });
 
         handle.setOnMouseReleased(e -> {
-            Point2D[] bounds = resizeBounds(element, topLeft,
+            Point2D[] bounds = resizeBounds(element, corner,
                     new Point2D(handle.getCenterX(), handle.getCenterY()));
             removeResizePreview();
             if (listener != null) {
-                if (topLeft) {
-                    listener.onElementUpdated(element, bounds[0], bounds[1], null);
-                } else {
+                if (corner == Corner.BOTTOM_RIGHT) {
                     listener.onElementResized(element, bounds[1]);
+                } else {
+                    listener.onElementUpdated(element, bounds[0], bounds[1], null);
                 }
             }
             e.consume();
@@ -1498,32 +1839,55 @@ public class CanvasView {
         return handle;
     }
 
-    /** Новые положение и размер при растягивании угловым маркером (с привязкой к сетке и минимумом). */
-    private Point2D[] resizeBounds(DiagramElement element, boolean topLeft, Point2D p) {
-        double minSize = Math.max(8, gridSize > 1 ? gridSize : 8);
-        if (topLeft) {
-            Point2D pos = element.getPosition();
-            Point2D bottomRight = pos.add(element.getSize());
-            Point2D target = snap(p, gridSize);
-            double nx = Math.min(target.getX(), bottomRight.getX() - minSize);
-            double ny = Math.min(target.getY(), bottomRight.getY() - minSize);
-            double nw = snap(bottomRight.getX() - nx, gridSize);
-            double nh = snap(bottomRight.getY() - ny, gridSize);
-            if (nw < minSize) {
-                nw = minSize;
-                nx = bottomRight.getX() - minSize;
-            }
-            if (nh < minSize) {
-                nh = minSize;
-                ny = bottomRight.getY() - minSize;
-            }
-            return new Point2D[]{new Point2D(nx, ny), new Point2D(nw, nh)};
+    /** Новые положение и размер при растягивании любым угловым маркером (привязка к сетке, минимум и текст). */
+    private Point2D[] resizeBounds(DiagramElement element, Corner corner, Point2D p) {
+        Point2D pos = element.getPosition(), size = element.getSize();
+        double left = pos.getX(), top = pos.getY();
+        double right = left + size.getX(), bottom = top + size.getY();
+        double minW = Math.max(8, gridSize > 1 ? gridSize : 8);
+        double minH = minW;
+        if (element instanceof DiagramNode node) {
+            Point2D min = NodeFit.minimumSize(node);
+            minW = Math.max(8, min.getX());
+            minH = Math.max(8, min.getY());
         }
-        Point2D pos = element.getPosition();
-        Point2D newSize = snap(p.subtract(pos), gridSize);
-        double nw = Math.max(minSize, newSize.getX());
-        double nh = Math.max(minSize, newSize.getY());
-        return new Point2D[]{pos, new Point2D(nw, nh)};
+        boolean leftMoving = corner == Corner.TOP_LEFT || corner == Corner.BOTTOM_LEFT;
+        boolean topMoving = corner == Corner.TOP_LEFT || corner == Corner.TOP_RIGHT;
+        Point2D target = snap(p, gridSize);
+        double rawW, rawH;
+        if (leftMoving) {
+            double nx = Math.min(target.getX(), right - minW);
+            rawW = snap(right - nx, gridSize);
+            if (rawW < minW) {
+                rawW = minW;
+            }
+        } else {
+            rawW = snap(p.getX() - left, gridSize);
+            if (rawW < minW) {
+                rawW = minW;
+            }
+        }
+        if (topMoving) {
+            double ny = Math.min(target.getY(), bottom - minH);
+            rawH = snap(bottom - ny, gridSize);
+            if (rawH < minH) {
+                rawH = minH;
+            }
+        } else {
+            rawH = snap(p.getY() - top, gridSize);
+            if (rawH < minH) {
+                rawH = minH;
+            }
+        }
+        // блок не может стать меньше текста: растягиваем его, а не выпускаем надпись за рамки
+        if (element instanceof DiagramNode node) {
+            Point2D fitted = NodeFit.fitSize(node, new Point2D(rawW, rawH));
+            rawW = fitted.getX();
+            rawH = fitted.getY();
+        }
+        double nx = leftMoving ? right - rawW : left;
+        double ny = topMoving ? bottom - rawH : top;
+        return new Point2D[]{new Point2D(nx, ny), new Point2D(rawW, rawH)};
     }
 
     /** Полупрозрачный предпросмотр элемента в новых границах во время растягивания. */
@@ -1569,6 +1933,8 @@ public class CanvasView {
             selectionRect = null;
             selectedFrom = null;
             selectedTo = null;
+            selectedTopRight = null;
+            selectedBottomLeft = null;
             pointHandles.clear();
             multiOutlines.clear();
             selectionBadges.clear();
@@ -1576,16 +1942,13 @@ public class CanvasView {
         }
         if (selectionRect != null) {
             canvasPane.getChildren().remove(selectionRect);
-            if (selectedFrom != null) {
-                canvasPane.getChildren().remove(selectedFrom);
-            }
-            if (selectedTo != null) {
-                canvasPane.getChildren().remove(selectedTo);
-            }
             selectionRect = null;
-            selectedFrom = null;
-            selectedTo = null;
         }
+        canvasPane.getChildren().removeAll(allCornerHandles());
+        selectedFrom = null;
+        selectedTo = null;
+        selectedTopRight = null;
+        selectedBottomLeft = null;
         canvasPane.getChildren().removeAll(pointHandles);
         pointHandles.clear();
         canvasPane.getChildren().removeAll(multiOutlines.values());

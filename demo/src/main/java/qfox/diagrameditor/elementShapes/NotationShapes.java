@@ -1101,11 +1101,12 @@ public class NotationShapes {
             // ---------- UML: последовательность
             case "Линия жизни" -> {
                 double w = 120, h = 600, t = 30;
-                LineShape tail = new LineShape(new EditablePoint2D(w / 2, t, true, false), EY(0, h - t), true, false);
+                // линия идёт на всю высоту и перекрывается шапкой: при любом размере она заканчивается на нижней границе
+                LineShape tail = new LineShape(new EditablePoint2D(w / 2, 0, true, false), EY(0, h), true, false);
                 tail.setStrokeWidth(1);
                 return overlay(w, h,
-                    RECT(F(0, 0), EX(w, t), GRAY),
                     tail,
+                    RECT(F(0, 0), EX(w, t), GRAY),
                     T(F(0, 0), EX(w, t), "Объект", Pos.CENTER, 0, true, 2));
             }
             case "Активация" -> {
