@@ -1445,6 +1445,12 @@ public class MainController implements CanvasListener {
         canvasMenu = new ContextMenu();
         canvasMenu.setOnShowing(e -> applyMenuTheme());
         canvasPane.addEventFilter(ContextMenuEvent.CONTEXT_MENU_REQUESTED, this::showCanvasContextMenu);
+        // левый щелчок в любом месте холста закрывает открытое контекстное меню
+        canvasPane.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
+            if (e.getButton() == MouseButton.PRIMARY && canvasMenu != null && canvasMenu.isShowing()) {
+                canvasMenu.hide();
+            }
+        });
     }
 
     private void applyMenuTheme() {
