@@ -19,6 +19,10 @@ public final class OrthoRouter {
 
     /** Стоимость одного изгиба в пикселях пути. */
     private static final double TURN_COST = 16;
+    /** Минимальный просвет между параллельными участками разных связей, px. */
+    private static final double PARALLEL_GAP = 12;
+    /** Штраф за прохождение параллельно уже занятому участку. */
+    private static final double LANE_PENALTY = 1000000;
     private static final double EPS = 0.05;
 
     private OrthoRouter() {
@@ -62,6 +66,10 @@ public final class OrthoRouter {
             ysSet.add(r[1]);
             ysSet.add(r[1] + r[3]);
         }
+        // промежуточные линии-полосы: между соседними границами должно быть несколько параллельных путей,
+        // иначе линии разных связей вынужденно сливаются в одну
+        densify(xsSet);
+        densify(ysSet);
         double[] xs = normalize(xsSet), ys = normalize(ysSet);
         int nx = xs.length, ny = ys.length;
         // координаты могут совпасть с точностью до долей пикселя: ищем ближайшую линию сетки
@@ -92,6 +100,10 @@ public final class OrthoRouter {
                 }
             }
         }
+        double[][] hPenalty = new double[Math.max(0, nx - 1)][ny];
+        double[][] vPenalty = new double[nx][Math.max(0, ny - 1)];
+        markLanes(occupiedH, xs, ys, hPenalty, false);
+        markLanes(occupiedV, xs, ys, vPenalty, true);
         int startDir = dirOf(outA);
         int reverse = reverse(startDir);
         int outwardDir = dirOf(outB);        // входить в последнюю точку, разворачиваясь наружу, нельзя
@@ -139,9 +151,7 @@ public final class OrthoRouter {
                     continue;
                 }
                 double len = Math.abs(xs[ni] - xs[i]) + Math.abs(ys[nj] - ys[j]);
-                double overlap = mv < 2
-                        ? parallelPenalty(occupiedH, ys[j], Math.min(xs[i], xs[ni]), Math.max(xs[i], xs[ni]))
-                        : parallelPenalty(occupiedV, xs[i], Math.min(ys[j], ys[nj]), Math.max(ys[j], ys[nj]));
+                double overlap = mv < 2 ? hPenalty[Math.min(i, ni)][j] : vPenalty[i][Math.min(j, nj)];
                 double cost = dist[state] + len + (dir != 0 && dir != ndir ? TURN_COST : 0) + overlap;
                 int next = ((ni * ny + nj) * dirs + ndir);
                 if (cost < dist[next] - 1e-9) {
@@ -167,17 +177,54 @@ public final class OrthoRouter {
         return clean(full);
     }
 
-    /** Штраф за перекрытие с уже проложенным параллельным участком; 0 — участок свободен. */
-    private static double parallelPenalty(List<double[]> occupied, double fixed, double from, double to) {
-        if (occupied.isEmpty() || to - from < 4) {
-            return 0;
-        }
-        for (double[] seg : occupied) {
-            if (Math.abs(seg[0] - fixed) < 6 && Math.min(seg[2], to) - Math.max(seg[1], from) > 4) {
-                return 400;
+    /** Добавляет промежуточные линии между соседними координатами, чтобы в промежутке было несколько полос. */
+    private static void densify(TreeSet<Double> set) {
+        List<Double> values = new ArrayList<>(set);
+        for (int i = 1; i < values.size(); i++) {
+            double a = values.get(i - 1), b = values.get(i), gap = b - a;
+            if (gap > 2 * PARALLEL_GAP) {
+                int parts = (int) Math.ceil(gap / (2 * PARALLEL_GAP));
+                for (int k = 1; k < parts; k++) {
+                    set.add(a + gap * k / parts);
+                }
             }
         }
-        return 0;
+    }
+
+    /** Размечает штрафы на рёбрах сетки, параллельных уже занятым участкам на расстоянии меньше PARALLEL_GAP. */
+    private static void markLanes(List<double[]> occupied, double[] xs, double[] ys,
+                                  double[][] penalty, boolean vertical) {
+        if (occupied.isEmpty()) {
+            return;
+        }
+        for (double[] seg : occupied) {
+            double fixed = seg[0], from = seg[1], to = seg[2];
+            if (!vertical) {
+                for (int j = 0; j < ys.length; j++) {
+                    if (Math.abs(ys[j] - fixed) >= PARALLEL_GAP) {
+                        continue;
+                    }
+                    for (int i = 0; i + 1 < xs.length; i++) {
+                        if (Math.min(to, xs[i + 1]) - Math.max(from, xs[i]) > 0.5
+                                && xs[i + 1] - xs[i] > EPS) {
+                            penalty[i][j] = LANE_PENALTY;
+                        }
+                    }
+                }
+            } else {
+                for (int i = 0; i < xs.length; i++) {
+                    if (Math.abs(xs[i] - fixed) >= PARALLEL_GAP) {
+                        continue;
+                    }
+                    for (int j = 0; j + 1 < ys.length; j++) {
+                        if (Math.min(to, ys[j + 1]) - Math.max(from, ys[j]) > 0.5
+                                && ys[j + 1] - ys[j] > EPS) {
+                            penalty[i][j] = LANE_PENALTY;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /**

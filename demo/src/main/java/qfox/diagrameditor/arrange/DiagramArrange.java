@@ -51,8 +51,9 @@ public final class DiagramArrange {
             "Раздел (горизонтальный)", "Раздел (вертикальный)", "Составное состояние");
     private static final double PAD = 12;            // отступ от узлов до рамки группы
     private static final double TITLE = 30;          // полоса заголовка рамки
-    private static final double STUB = 14;           // отступ линии от контура блока
-    private static final double CLEARANCE = 10;      // зазор от линии до чужих блоков
+    private static final double STUB = 16;           // минимальный отступ линии от контура блока
+    private static final double CLEARANCE = 16;      // минимальный зазор от линии до чужих блоков
+    private static final double PARALLEL_LANE = 12;  // минимальный просвет между параллельными линиями
     private static final double LABEL_CLEARANCE = 4; // зазор от линии до надписей на холсте
     private static final double LABEL_GAP = 3;       // просвет между подписями связей
     private static final double MAX_SHIFT = 320;     // насколько может сдвинуться подпись при разводке
@@ -85,6 +86,24 @@ public final class DiagramArrange {
         if (nodes.isEmpty()) {
             return;
         }
+        // В диаграмме классов по умолчанию прямые связи (ассоциации, композиция и т. п.) тоже
+        // раскладываются ортогонально; явно заданную пользователем прямую связь не меняем.
+        boolean classDiagram = false;
+        for (DiagramNode node : nodes) {
+            String type = node.getType();
+            if (type.startsWith("UML Class") || type.equals("UML Abstract class")
+                    || type.equals("UML Interface") || type.equals("UML Enumeration")) {
+                classDiagram = true;
+                break;
+            }
+        }
+        if (classDiagram) {
+            for (DiagramConnector connector : connectors) {
+                if (!connector.isOrthogonal() && connector.getOrthogonalOverride() == null) {
+                    connector.setOrthogonal(true);
+                }
+            }
+        }
         // 1. фигуры подрастают под текст
         for (DiagramNode node : nodes) {
             if (!FRAME_TYPES.contains(node.getType())) {
@@ -110,6 +129,14 @@ public final class DiagramArrange {
             }
         }
         // 3. выравнивание по сетке и раздвижка блоков и рамок
+        double maxRouteClearance = STUB;
+        for (DiagramConnector connector : connectors) {
+            maxRouteClearance = Math.max(maxRouteClearance, connectorClearance(connector));
+        }
+        // запас между любыми блоками: два отступа линии от контуров плюс полоса для параллельной линии;
+        // свободные надписи отодвигаются от блоков, чтобы не перекрывать отступ линии у порта
+        double minBlockGap = 2 * maxRouteClearance + 2 * PARALLEL_LANE + STUB;
+        double labelBlockGap = maxRouteClearance + LABEL_CLEARANCE;
         if (grid > 0) {
             for (DiagramNode node : nodes) {
                 snapNodeToGrid(node, grid);
@@ -117,9 +144,9 @@ public final class DiagramArrange {
             refitFrames(members, grid);
         }
         for (int round = 0; round < ROUNDS; round++) {
-            boolean moved = separateBlocks(nodes, connectors, grid);
+            boolean moved = separateBlocks(nodes, connectors, grid, minBlockGap, labelBlockGap);
             refitFrames(members, grid);
-            boolean units = separateUnits(nodes, connectors, containers, members, grid);
+            boolean units = separateUnits(nodes, connectors, containers, members, grid, minBlockGap, labelBlockGap);
             if (!moved && !units) {
                 break;
             }
@@ -277,19 +304,20 @@ public final class DiagramArrange {
         }
     }
 
-    private static boolean separateBlocks(List<DiagramNode> nodes, List<DiagramConnector> connectors, double grid) {
+    private static boolean separateBlocks(List<DiagramNode> nodes, List<DiagramConnector> connectors,
+                                          double grid, double minBlockGap, double labelBlockGap) {
         List<Item> items = new ArrayList<>();
         for (DiagramNode node : nodes) {
             if (!FRAME_TYPES.contains(node.getType())) {
                 items.add(new NodeItem(node));
             }
         }
-        return separate(items, connectors, grid);
+        return separate(items, connectors, grid, minBlockGap, labelBlockGap);
     }
 
     private static boolean separateUnits(List<DiagramNode> nodes, List<DiagramConnector> connectors,
                                          List<DiagramNode> containers, Map<DiagramNode, List<DiagramNode>> members,
-                                         double grid) {
+                                         double grid, double minBlockGap, double labelBlockGap) {
         List<Item> units = new ArrayList<>();
         Set<DiagramNode> inUnit = Collections.newSetFromMap(new IdentityHashMap<>());
         for (DiagramNode frame : containers) {
@@ -306,18 +334,19 @@ public final class DiagramArrange {
             }
             units.add(new NodeItem(node));
         }
-        return separate(units, connectors, grid);
+        return separate(units, connectors, grid, minBlockGap, labelBlockGap);
     }
 
     /** Раздвигает элементы, пока зазор в каждой паре не станет не меньше требуемого. */
-    private static boolean separate(List<Item> items, List<DiagramConnector> connectors, double grid) {
+    private static boolean separate(List<Item> items, List<DiagramConnector> connectors, double grid,
+                                    double minBlockGap, double labelBlockGap) {
         boolean any = false;
         for (int iter = 0; iter < SEPARATE_ITERATIONS; iter++) {
             boolean changed = false;
             for (int i = 0; i < items.size(); i++) {
                 for (int j = i + 1; j < items.size(); j++) {
                     Item a = items.get(i), b = items.get(j);
-                    double need = requiredGap(a, b, connectors);
+                    double need = requiredGap(a, b, connectors, minBlockGap, labelBlockGap);
                     if (need <= 0) {
                         continue;
                     }
@@ -400,14 +429,15 @@ public final class DiagramArrange {
     }
 
     /** Требуемый зазор между элементами: для блоков — по наконечникам их связей, для надписей — небольшой. */
-    private static double requiredGap(Item a, Item b, List<DiagramConnector> connectors) {
+    private static double requiredGap(Item a, Item b, List<DiagramConnector> connectors,
+                                      double minBlockGap, double labelBlockGap) {
         if (a.label() && b.label()) {
             return 4;
         }
         if (a.label() || b.label()) {
-            return 8;
+            return Math.max(8, labelBlockGap);
         }
-        double need = CheckRules.MIN_BLOCK_GAP;
+        double need = Math.max(CheckRules.MIN_BLOCK_GAP, minBlockGap);
         for (DiagramConnector c : connectors) {
             DiagramNode from = c.getFromElement() instanceof DiagramNode n ? n : null;
             DiagramNode to = c.getToElement() instanceof DiagramNode n ? n : null;
@@ -416,6 +446,9 @@ public final class DiagramArrange {
             }
             if ((a.holds(from) && b.holds(to)) || (b.holds(from) && a.holds(to))) {
                 need = Math.max(need, linkGap(c));
+                // между соединёнными блоками должно хватить места на отступы линий от контуров
+                // и на параллельные линии, иначе маршрут вынужденно прижимается к блокам
+                need = Math.max(need, 2 * connectorClearance(c) + PARALLEL_LANE);
             }
         }
         return need;
@@ -569,9 +602,9 @@ public final class DiagramArrange {
                 continue;
             }
             c.clearPoints();                    // маршрут строится заново по новым якорям и блокам
-            double stubStart = stubFor(c, true), stubEnd = stubFor(c, false);
+            double clearance = connectorClearance(c);
             if (a != null && a == b) {
-                double x = a.getPosition().getX() + a.getSize().getX() + Math.max(28, Math.max(stubStart, stubEnd));
+                double x = a.getPosition().getX() + a.getSize().getX() + Math.max(28, clearance);
                 double cy = centerY(a), h = a.getSize().getY();
                 c.addPoint(new Point2D(x, cy - 0.2 * h));
                 c.addPoint(new Point2D(x, cy + 0.2 * h));
@@ -591,10 +624,12 @@ public final class DiagramArrange {
                 if (FRAME_TYPES.contains(n.getType())) {
                     continue;
                 }
-                double gap = n == a || n == b ? 4 : isLabelNode(n) ? LABEL_CLEARANCE : CLEARANCE;
+                double gap = n == a || n == b ? clearance : isLabelNode(n) ? LABEL_CLEARANCE : clearance;
                 obstacles.add(Rects.inflate(rect(n), gap));
             }
-            List<Point2D> path = OrthoRouter.route(start, outA, end, outB, obstacles, stubStart, stubEnd, occupied);
+            double stubA = endpointStub(a, start, outA, clearance);
+            double stubB = endpointStub(b, end, outB, clearance);
+            List<Point2D> path = OrthoRouter.route(start, outA, end, outB, obstacles, stubA, stubB, occupied);
             if (path != null) {
                 for (int k = 1; k < path.size() - 1; k++) {
                     c.addPoint(path.get(k));
@@ -618,15 +653,38 @@ public final class DiagramArrange {
     }
 
     /**
-     * Отступ прямого участка от блока у начала или конца связи: не меньше STUB и не короче
-     * наконечника на этом конце с запасом, чтобы короткий хвост перед стрелкой не нарушал К3.3.
+     * Отступ от точки крепления до выхода из увеличенного габарита своего блока: у фигур
+     * с закруглённым или наклонным контуром точка крепления может лежать внутри габарита.
      */
-    private static double stubFor(DiagramConnector connector, boolean start) {
+    private static double endpointStub(DiagramNode node, Point2D point, Point2D out, double clearance) {
+        if (node == null || point == null || out == null) {
+            return clearance;
+        }
+        double left = node.getPosition().getX(), top = node.getPosition().getY();
+        double right = left + node.getSize().getX(), bottom = top + node.getSize().getY();
+        double d = clearance;
+        if (out.getX() > 0.5) {
+            d = Math.max(d, right + clearance - point.getX());
+        } else if (out.getX() < -0.5) {
+            d = Math.max(d, point.getX() - (left - clearance));
+        } else if (out.getY() > 0.5) {
+            d = Math.max(d, bottom + clearance - point.getY());
+        } else if (out.getY() < -0.5) {
+            d = Math.max(d, point.getY() - (top - clearance));
+        }
+        return d;
+    }
+
+    /**
+     * Минимальное расстояние от контура блока до поворота линии: не меньше STUB и чуть больше
+     * длины самого длинного наконечника связи, чтобы линия не поворачивала вплотную к блоку.
+     */
+    private static double connectorClearance(DiagramConnector connector) {
         ConnectorStyle style = ShapesFactory.connectorStyle(connector.getType());
         if (style == null) {
             return STUB;
         }
-        double head = CheckRules.headLength(start ? style.start() : style.end());
+        double head = Math.max(CheckRules.headLength(style.start()), CheckRules.headLength(style.end()));
         return Math.max(STUB, head + CheckRules.HEAD_SEPARATION);
     }
 

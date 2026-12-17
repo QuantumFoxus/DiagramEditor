@@ -20,8 +20,8 @@ public final class CheckRules {
     public static final double ANCHOR_STEP_EXTRA = 4;
     /** Минимальный шаг якорей без наконечников на стороне, px. */
     public static final double ANCHOR_STEP_MIN = 6;
-    /** На каком расстоянии параллельные участки разных связей считаются совпадающими, px. */
-    public static final double SEGMENT_PARALLEL = 6;
+    /** На каком расстоянии параллельные участки разных связей считаются совпадающими или слишком близкими, px. */
+    public static final double SEGMENT_PARALLEL = 12;
     /** Минимальная длина общего интервала совпадающих участков, px. */
     public static final double SEGMENT_OVERLAP_MIN = 4;
     /** Просвет между подписями связей (белая подложка подписи), px. */

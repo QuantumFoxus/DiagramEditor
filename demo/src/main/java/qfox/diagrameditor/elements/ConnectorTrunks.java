@@ -172,9 +172,10 @@ public final class ConnectorTrunks {
         ConnectorStyle style = ShapesFactory.connectorStyle(leg.connector.getType());
         double head = 0;
         if (style != null) {
-            head = CheckRules.headLength(leg.start ? style.end() : style.start());
+            head = Math.max(CheckRules.headLength(leg.start ? style.end() : style.start()),
+                    CheckRules.headLength(leg.start ? style.start() : style.end()));
         }
-        return Math.max(14, head + CheckRules.HEAD_SEPARATION);
+        return Math.max(16, head + CheckRules.HEAD_SEPARATION);
     }
 
     /** Сдвигает первый изгиб связи на delta вдоль её начального направления (от общей точки). */
