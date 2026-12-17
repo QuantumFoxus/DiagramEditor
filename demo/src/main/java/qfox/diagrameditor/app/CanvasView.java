@@ -18,6 +18,7 @@ import qfox.diagrameditor.elementShapes.LinkTextShape;
 import qfox.diagrameditor.elementShapes.Shape;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
 import qfox.diagrameditor.elementShapes.TextShape;
+import qfox.diagrameditor.elements.ConnectorAligner;
 import qfox.diagrameditor.elements.ConnectorState;
 import qfox.diagrameditor.elements.DiagramConnector;
 import qfox.diagrameditor.elements.DiagramElement;
@@ -85,6 +86,7 @@ public class CanvasView {
     private Point2D dragOrigin;          // положение узла до перетаскивания
     private double dragTranslateX;       // накопленный сдвиг узла при перетаскивании
     private double dragTranslateY;
+    private final Map<DiagramConnector, ConnectorState> dragConnectorOrigins = new IdentityHashMap<>();
     private double dragStartX;
     private double dragStartY;
     private double gridSize = 0;
@@ -95,6 +97,7 @@ public class CanvasView {
     private final Map<DiagramNode, Point2D> groupOrigins = new IdentityHashMap<>();
     private final Map<DiagramConnector, ConnectorState> groupConnectorOrigins = new IdentityHashMap<>();
     private final Map<DiagramConnector, Point2D> groupConnectorStarts = new IdentityHashMap<>();
+    private final Map<DiagramConnector, ConnectorState> groupAlignedOrigins = new IdentityHashMap<>();
     private Point2D groupDelta = Point2D.ZERO;
     private DiagramNode groupRefNode;
 
@@ -732,6 +735,12 @@ public class CanvasView {
                     dragOrigin = diagramNode.getPosition();
                     dragTranslateX = 0;
                     dragTranslateY = 0;
+                    dragConnectorOrigins.clear();
+                    for (DiagramElement connected : diagramNode.getConnectedElements()) {
+                        if (connected instanceof DiagramConnector dc) {
+                            dragConnectorOrigins.put(dc, dc.saveState());
+                        }
+                    }
                 }
             }
             e.consume();
@@ -1133,25 +1142,61 @@ public class CanvasView {
         // модель сдвигается сразу, чтобы связи следовали за узлом; при отпускании положение зафиксирует команда
         element.setPosition(dragOrigin.add(tx, ty));
         if (element instanceof DiagramNode node) {
-            for (DiagramElement connected : new ArrayList<>(node.getConnectedElements())) {
-                if (connected instanceof DiagramConnector dc) {
-                    redrawConnector(dc);
-                }
+            // концы связей выравниваются на лету: к стороне, обращённой к соседнему блоку, по узлам сетки
+            for (DiagramConnector dc : dragConnectorOrigins.keySet()) {
+                ConnectorAligner.align(dc, gridSize);
+            }
+            for (DiagramConnector dc : dragConnectorOrigins.keySet()) {
+                redrawConnector(dc);
             }
         }
     }
 
     private void finishNodeMove(DiagramElement element) {
         Point2D origin = dragOrigin;
-        element.setPosition(origin);        // команда запомнит исходное положение для отмены
         if (dragTranslateX == 0 && dragTranslateY == 0) {
+            element.setPosition(origin);
+            restoreDragConnectors();
+            dragConnectorOrigins.clear();
             return;
         }
         Point2D newPos = snap(origin.add(dragTranslateX, dragTranslateY), gridSize);
         dragTranslateX = 0;
         dragTranslateY = 0;
-        if (listener != null) {
+
+        Map<DiagramConnector, ConnectorState> newStates = new IdentityHashMap<>();
+        if (element instanceof DiagramNode) {
+            // временно фиксируем конечное положение, чтобы снять выровненные состояния связей для команды
+            element.setPosition(newPos);
+            for (DiagramConnector dc : dragConnectorOrigins.keySet()) {
+                ConnectorAligner.align(dc, gridSize);
+            }
+            for (DiagramConnector dc : dragConnectorOrigins.keySet()) {
+                newStates.put(dc, dc.saveState());
+            }
+        }
+        // возвращаем исходную геометрию: команда запомнит её как состояние «до»
+        element.setPosition(origin);
+        restoreDragConnectors();
+        dragConnectorOrigins.clear();
+        if (listener == null) {
+            return;
+        }
+        if (element instanceof DiagramNode node && !newStates.isEmpty()) {
+            List<DiagramElement> moved = new ArrayList<>();
+            moved.add(node);
+            moved.addAll(newStates.keySet());
+            Map<DiagramNode, Point2D> newPositions = new IdentityHashMap<>();
+            newPositions.put(node, newPos);
+            listener.onElementsMoved(moved, newPositions, newStates);
+        } else {
             listener.onElementMoveFinished(element, newPos);
+        }
+    }
+
+    private void restoreDragConnectors() {
+        for (Map.Entry<DiagramConnector, ConnectorState> entry : dragConnectorOrigins.entrySet()) {
+            entry.getKey().applyState(entry.getValue());
         }
     }
 
@@ -1162,6 +1207,7 @@ public class CanvasView {
         groupOrigins.clear();
         groupConnectorOrigins.clear();
         groupConnectorStarts.clear();
+        groupAlignedOrigins.clear();
         groupDelta = Point2D.ZERO;
         groupRefNode = null;
         for (DiagramElement element : selectedElements) {
@@ -1173,6 +1219,17 @@ public class CanvasView {
             } else if (element instanceof DiagramConnector dc) {
                 groupConnectorOrigins.put(dc, dc.saveState());
                 groupConnectorStarts.put(dc, dc.startPoint());
+            }
+        }
+        for (DiagramNode node : groupOrigins.keySet()) {
+            for (DiagramElement connected : node.getConnectedElements()) {
+                if (connected instanceof DiagramConnector dc) {
+                    ConnectorState origin = groupConnectorOrigins.get(dc);
+                    if (origin == null) {
+                        origin = dc.saveState();
+                    }
+                    groupAlignedOrigins.putIfAbsent(dc, origin);
+                }
             }
         }
         if (groupOrigins.containsKey(pressed)) {
@@ -1228,10 +1285,16 @@ public class CanvasView {
                 outline.setTranslateY(delta.getY());
             }
         }
+        for (Map.Entry<DiagramConnector, ConnectorState> entry : groupAlignedOrigins.entrySet()) {
+            entry.getKey().applyState(entry.getValue());
+        }
         for (Map.Entry<DiagramConnector, ConnectorState> entry : groupConnectorOrigins.entrySet()) {
             DiagramConnector dc = entry.getKey();
             dc.applyState(entry.getValue());
             dc.setPosition(dc.startPoint().add(delta));
+        }
+        for (DiagramConnector dc : groupAlignedOrigins.keySet()) {
+            ConnectorAligner.align(dc, gridSize);
         }
         for (Map.Entry<DiagramElement, StackPane> entry : selectionBadges.entrySet()) {
             DiagramElement selected = entry.getKey();
@@ -1241,13 +1304,7 @@ public class CanvasView {
             }
         }
         Set<DiagramConnector> toRedraw = new LinkedHashSet<>(groupConnectorOrigins.keySet());
-        for (DiagramNode node : groupOrigins.keySet()) {
-            for (DiagramElement connected : node.getConnectedElements()) {
-                if (connected instanceof DiagramConnector dc) {
-                    toRedraw.add(dc);
-                }
-            }
-        }
+        toRedraw.addAll(groupAlignedOrigins.keySet());
         for (DiagramConnector dc : toRedraw) {
             redrawConnector(dc);
         }
@@ -1281,13 +1338,24 @@ public class CanvasView {
             newPositions.put(node, node.getPosition());
         }
         Map<DiagramConnector, ConnectorState> newStates = new IdentityHashMap<>();
-        for (DiagramConnector dc : groupConnectorOrigins.keySet()) {
+        Set<DiagramConnector> tracked = Collections.newSetFromMap(new IdentityHashMap<>());
+        tracked.addAll(groupConnectorOrigins.keySet());
+        tracked.addAll(groupAlignedOrigins.keySet());
+        for (DiagramConnector dc : tracked) {
             newStates.put(dc, dc.saveState());
         }
         List<DiagramElement> moved = new ArrayList<>();
+        Set<DiagramElement> movedSet = Collections.newSetFromMap(new IdentityHashMap<>());
         for (DiagramElement element : selectedElements) {
             if (groupOrigins.containsKey(element) || groupConnectorOrigins.containsKey(element)) {
-                moved.add(element);
+                if (movedSet.add(element)) {
+                    moved.add(element);
+                }
+            }
+        }
+        for (DiagramConnector dc : groupAlignedOrigins.keySet()) {
+            if (movedSet.add(dc)) {
+                moved.add(dc);
             }
         }
         // возвращаем исходную геометрию: команда запомнит её как состояние «до»
@@ -1309,6 +1377,9 @@ public class CanvasView {
         for (Map.Entry<DiagramConnector, ConnectorState> entry : groupConnectorOrigins.entrySet()) {
             entry.getKey().applyState(entry.getValue());
         }
+        for (Map.Entry<DiagramConnector, ConnectorState> entry : groupAlignedOrigins.entrySet()) {
+            entry.getKey().applyState(entry.getValue());
+        }
         for (StackPane badge : selectionBadges.values()) {
             badge.setTranslateX(0);
             badge.setTranslateY(0);
@@ -1324,6 +1395,7 @@ public class CanvasView {
         groupOrigins.clear();
         groupConnectorOrigins.clear();
         groupConnectorStarts.clear();
+        groupAlignedOrigins.clear();
         groupDelta = Point2D.ZERO;
         groupRefNode = null;
     }
@@ -1635,23 +1707,66 @@ public class CanvasView {
         if (selectedElements.isEmpty() || listener == null) {
             return false;
         }
-        List<DiagramElement> moved = new ArrayList<>();
+        List<DiagramNode> movedNodes = new ArrayList<>();
+        List<DiagramConnector> selectedConnectors = new ArrayList<>();
+        Map<DiagramNode, Point2D> oldPositions = new IdentityHashMap<>();
         Map<DiagramNode, Point2D> newPositions = new IdentityHashMap<>();
-        Map<DiagramConnector, ConnectorState> newStates = new IdentityHashMap<>();
         for (DiagramElement element : selectedElements) {
             if (element instanceof DiagramNode node) {
-                moved.add(node);
+                movedNodes.add(node);
+                oldPositions.put(node, node.getPosition());
                 newPositions.put(node, node.getPosition().add(dx, dy));
             } else if (element instanceof DiagramConnector dc) {
-                moved.add(dc);
-                ConnectorState origin = dc.saveState();
-                dc.setPosition(dc.startPoint().add(dx, dy));
-                newStates.put(dc, dc.saveState());
-                dc.applyState(origin);
+                selectedConnectors.add(dc);
             }
         }
-        if (moved.isEmpty()) {
+        Set<DiagramConnector> aligned = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (DiagramNode node : movedNodes) {
+            for (DiagramElement connected : node.getConnectedElements()) {
+                if (connected instanceof DiagramConnector dc) {
+                    aligned.add(dc);
+                }
+            }
+        }
+        Set<DiagramConnector> affected = Collections.newSetFromMap(new IdentityHashMap<>());
+        affected.addAll(selectedConnectors);
+        affected.addAll(aligned);
+        if (movedNodes.isEmpty() && affected.isEmpty()) {
             return false;
+        }
+        Map<DiagramConnector, ConnectorState> origins = new IdentityHashMap<>();
+        Map<DiagramConnector, Point2D> starts = new IdentityHashMap<>();
+        for (DiagramConnector dc : affected) {
+            origins.put(dc, dc.saveState());
+            starts.put(dc, dc.startPoint());
+        }
+        // временно применяем сдвиг, чтобы снять новые состояния связей для одной команды отмены
+        for (DiagramNode node : movedNodes) {
+            node.setPosition(newPositions.get(node));
+        }
+        for (DiagramConnector dc : selectedConnectors) {
+            dc.applyState(origins.get(dc));
+            dc.setPosition(starts.get(dc).add(dx, dy));
+        }
+        for (DiagramConnector dc : aligned) {
+            if (!selectedConnectors.contains(dc)) {
+                dc.applyState(origins.get(dc));
+            }
+            ConnectorAligner.align(dc, gridSize);
+        }
+        List<DiagramElement> moved = new ArrayList<>();
+        moved.addAll(movedNodes);
+        Map<DiagramConnector, ConnectorState> newStates = new IdentityHashMap<>();
+        for (DiagramConnector dc : affected) {
+            moved.add(dc);
+            newStates.put(dc, dc.saveState());
+        }
+        // возвращаем исходную геометрию: команда запомнит её как состояние «до»
+        for (DiagramNode node : movedNodes) {
+            node.setPosition(oldPositions.get(node));
+        }
+        for (DiagramConnector dc : affected) {
+            dc.applyState(origins.get(dc));
         }
         listener.onElementsMoved(moved, newPositions, newStates);
         return true;

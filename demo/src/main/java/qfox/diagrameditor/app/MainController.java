@@ -1192,7 +1192,7 @@ public class MainController implements CanvasListener {
         }
     }
 
-    /** Сдвигает выбранный узел стрелкой клавиатуры на шаг сетки (или на 1 px, если сетка выключена). */
+    /** Сдвигает выбранные элементы стрелками клавиатуры на шаг сетки (или на 1 px, если сетка выключена). */
     private boolean nudgeSelected(KeyCode code) {
         double step = view.getGridSize() > 1 ? view.getGridSize() : 1;
         double dx = 0, dy = 0;
@@ -1205,16 +1205,10 @@ public class MainController implements CanvasListener {
                 return false;
             }
         }
-        List<DiagramElement> selected = view.getSelectedElements();
-        if (selected.isEmpty()) {
+        if (view.getSelectedElements().isEmpty()) {
             return false;
         }
-        if (selected.size() == 1 && selected.get(0) instanceof DiagramNode node) {
-            controller.moveElement(node, node.getPosition().add(dx, dy));
-            updateCanvas();
-            view.select(node);
-            return true;
-        }
+        // как и при перетаскивании, концы связей выравниваются по сетке и сторонам блоков
         return view.nudgeSelection(dx, dy);
     }
 
@@ -1972,6 +1966,9 @@ public class MainController implements CanvasListener {
                                 Map<DiagramConnector, ConnectorState> newStates) {
         controller.moveElements(elements, newPositions, newStates);
         updateCanvas();
+        if (lastSelected instanceof DiagramNode node && newPositions != null && newPositions.containsKey(node)) {
+            showProperties(node);
+        }
     }
 
     @Override
