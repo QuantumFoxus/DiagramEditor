@@ -30,8 +30,23 @@ public final class OrthoRouter {
      * лишних точек) или null, если пути нет.
      */
     public static List<Point2D> route(Point2D a, Point2D outA, Point2D b, Point2D outB, List<double[]> obstacles, double stub) {
-        Point2D s = freeStub(a, outA, obstacles, stub);
-        Point2D e = freeStub(b, outB, obstacles, stub);
+        return route(a, outA, b, outB, obstacles, stub, stub, List.of());
+    }
+
+    /** То же с отдельными отступами у начала и конца: они зависят от длины наконечников с каждой стороны. */
+    public static List<Point2D> route(Point2D a, Point2D outA, Point2D b, Point2D outB, List<double[]> obstacles,
+                                      double stubA, double stubB) {
+        return route(a, outA, b, outB, obstacles, stubA, stubB, List.of());
+    }
+
+    /**
+     * То же с уже занятыми участками occupied ([ось 0/1, координата, начало, конец]): новые связи
+     * по возможности не идут поверх параллельных участков других связей (требование К3.4).
+     */
+    public static List<Point2D> route(Point2D a, Point2D outA, Point2D b, Point2D outB, List<double[]> obstacles,
+                                      double stubA, double stubB, List<double[]> occupied) {
+        Point2D s = freeStub(a, outA, obstacles, stubA);
+        Point2D e = freeStub(b, outB, obstacles, stubB);
         if (s == null || e == null) {
             return null;
         }
@@ -69,8 +84,17 @@ public final class OrthoRouter {
                 vBlocked[i][j] = insideAny(xs[i], my, obstacles);
             }
         }
+        List<double[]> occupiedH = new ArrayList<>(), occupiedV = new ArrayList<>();
+        if (occupied != null) {
+            for (double[] seg : occupied) {
+                if (seg.length >= 4) {
+                    (seg[0] < 0.5 ? occupiedH : occupiedV).add(new double[]{seg[1], seg[2], seg[3]});
+                }
+            }
+        }
         int startDir = dirOf(outA);
         int reverse = reverse(startDir);
+        int outwardDir = dirOf(outB);        // входить в последнюю точку, разворачиваясь наружу, нельзя
         final int dirs = 5;
         int total = nx * ny * dirs;
         double[] dist = new double[total];
@@ -91,7 +115,7 @@ public final class OrthoRouter {
             if (top[0] > dist[state] + heuristic(xs[i], ys[j], xs[ei], ys[ej]) + 1e-9) {
                 continue;
             }
-            if (i == ei && j == ej) {
+            if (i == ei && j == ej && dir != outwardDir) {
                 goal = state;
                 break;
             }
@@ -104,6 +128,9 @@ public final class OrthoRouter {
                 if (dir == 0 && ndir == reverse) {
                     continue;                 // не возвращаться обратно к контуру блока
                 }
+                if (ni == ei && nj == ej && ndir == outwardDir) {
+                    continue;                 // к блоку подходим без разворота у его контура
+                }
                 if (mv < 2) {
                     if (hBlocked[Math.min(i, ni)][j]) {
                         continue;
@@ -112,7 +139,10 @@ public final class OrthoRouter {
                     continue;
                 }
                 double len = Math.abs(xs[ni] - xs[i]) + Math.abs(ys[nj] - ys[j]);
-                double cost = dist[state] + len + (dir != 0 && dir != ndir ? TURN_COST : 0);
+                double overlap = mv < 2
+                        ? parallelPenalty(occupiedH, ys[j], Math.min(xs[i], xs[ni]), Math.max(xs[i], xs[ni]))
+                        : parallelPenalty(occupiedV, xs[i], Math.min(ys[j], ys[nj]), Math.max(ys[j], ys[nj]));
+                double cost = dist[state] + len + (dir != 0 && dir != ndir ? TURN_COST : 0) + overlap;
                 int next = ((ni * ny + nj) * dirs + ndir);
                 if (cost < dist[next] - 1e-9) {
                     dist[next] = cost;
@@ -135,6 +165,19 @@ public final class OrthoRouter {
         full.addAll(cells);
         full.add(b);
         return clean(full);
+    }
+
+    /** Штраф за перекрытие с уже проложенным параллельным участком; 0 — участок свободен. */
+    private static double parallelPenalty(List<double[]> occupied, double fixed, double from, double to) {
+        if (occupied.isEmpty() || to - from < 4) {
+            return 0;
+        }
+        for (double[] seg : occupied) {
+            if (Math.abs(seg[0] - fixed) < 6 && Math.min(seg[2], to) - Math.max(seg[1], from) > 4) {
+                return 400;
+            }
+        }
+        return 0;
     }
 
     /**

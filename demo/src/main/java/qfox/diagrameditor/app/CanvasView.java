@@ -19,6 +19,7 @@ import qfox.diagrameditor.elementShapes.Shape;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
 import qfox.diagrameditor.elementShapes.TextShape;
 import qfox.diagrameditor.elements.ConnectorAligner;
+import qfox.diagrameditor.elements.ConnectorHops;
 import qfox.diagrameditor.elements.ConnectorState;
 import qfox.diagrameditor.elements.DiagramConnector;
 import qfox.diagrameditor.elements.DiagramElement;
@@ -570,36 +571,7 @@ public class CanvasView {
 
     /** «Мостики»: места, где горизонтальный участок одной связи пересекает вертикальный участок другой. */
     private Map<DiagramConnector, List<Point2D>> computeHops(List<DiagramConnector> connectors) {
-        record Segment(DiagramConnector owner, boolean horizontal, double fixed, double min, double max) {
-        }
-        ArrayList<Segment> horizontal = new ArrayList<>();
-        ArrayList<Segment> vertical = new ArrayList<>();
-        for (DiagramConnector dc : connectors) {
-            List<Point2D> pts = dc.route();
-            for (int i = 1; i < pts.size(); i++) {
-                Point2D a = pts.get(i - 1), b = pts.get(i);
-                if (Math.abs(a.getY() - b.getY()) < 0.5 && Math.abs(a.getX() - b.getX()) > 1) {
-                    horizontal.add(new Segment(dc, true, a.getY(), Math.min(a.getX(), b.getX()), Math.max(a.getX(), b.getX())));
-                } else if (Math.abs(a.getX() - b.getX()) < 0.5 && Math.abs(a.getY() - b.getY()) > 1) {
-                    vertical.add(new Segment(dc, false, a.getX(), Math.min(a.getY(), b.getY()), Math.max(a.getY(), b.getY())));
-                }
-            }
-        }
-
-        Map<DiagramConnector, List<Point2D>> hops = new HashMap<>();
-        double margin = ConnectorShape.HOP + 3;
-        for (Segment h : horizontal) {
-            for (Segment v : vertical) {
-                if (h.owner == v.owner) {
-                    continue;
-                }
-                // точка пересечения должна отстоять от концов обоих участков: стыки линий мостиком не отмечаются
-                if (v.fixed > h.min + margin && v.fixed < h.max - margin && h.fixed > v.min + margin && h.fixed < v.max - margin) {
-                    hops.computeIfAbsent(h.owner, k -> new ArrayList<>()).add(new Point2D(v.fixed, h.fixed));
-                }
-            }
-        }
-        return hops;
+        return ConnectorHops.compute(connectors);
     }
 
     // ------------------------------------------------------------------ проведение связи мышью

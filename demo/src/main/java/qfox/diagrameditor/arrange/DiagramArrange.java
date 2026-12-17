@@ -23,6 +23,7 @@ import qfox.diagrameditor.elementShapes.Shape;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
 import qfox.diagrameditor.elementShapes.TextMetrics;
 import qfox.diagrameditor.elementShapes.TextShape;
+import qfox.diagrameditor.elements.ConnectorHops;
 import qfox.diagrameditor.elements.ConnectorTrunks;
 import qfox.diagrameditor.elements.Diagram;
 import qfox.diagrameditor.elements.DiagramConnector;
@@ -55,7 +56,7 @@ public final class DiagramArrange {
     private static final double CLEARANCE = 10;      // зазор от линии до чужих блоков
     private static final double LABEL_CLEARANCE = 4; // зазор от линии до надписей на холсте
     private static final double LABEL_GAP = 3;       // просвет между подписями связей
-    private static final double MAX_SHIFT = 120;     // насколько может сдвинуться подпись при разводке
+    private static final double MAX_SHIFT = 320;     // насколько может сдвинуться подпись при разводке
     private static final int ROUNDS = 6;
     private static final int SEPARATE_ITERATIONS = 150;
 
@@ -132,6 +133,11 @@ public final class DiagramArrange {
         computeAnchors(nodes, connectors);
         computeRoutes(nodes, connectors);
         ConnectorTrunks.harmonize(diagram);
+        // подписи разводятся с учётом тех же «мостиков», которые затем нарисует холст
+        Map<DiagramConnector, List<Point2D>> hops = ConnectorHops.compute(connectors);
+        for (DiagramConnector connector : connectors) {
+            connector.setHops(hops.getOrDefault(connector, List.of()));
+        }
         declutterLabels(nodes, connectors);
         diagram.setOrigin(null);        // раскладка больше не исходная: требования проверяются строго
     }
@@ -556,6 +562,7 @@ public final class DiagramArrange {
     // ------------------------------------------------------------------ маршруты
 
     private static void computeRoutes(List<DiagramNode> nodes, List<DiagramConnector> connectors) {
+        List<double[]> occupied = new ArrayList<>();     // уже проложенные участки: новые не идут поверх них
         for (DiagramConnector c : connectors) {
             DiagramNode a = c.getFromElement() instanceof DiagramNode n ? n : null;
             DiagramNode b = c.getToElement() instanceof DiagramNode n ? n : null;
@@ -563,8 +570,9 @@ public final class DiagramArrange {
                 continue;
             }
             c.clearPoints();                    // маршрут строится заново по новым якорям и блокам
+            double stubStart = stubFor(c, true), stubEnd = stubFor(c, false);
             if (a != null && a == b) {
-                double x = a.getPosition().getX() + a.getSize().getX() + 28;
+                double x = a.getPosition().getX() + a.getSize().getX() + Math.max(28, Math.max(stubStart, stubEnd));
                 double cy = centerY(a), h = a.getSize().getY();
                 c.addPoint(new Point2D(x, cy - 0.2 * h));
                 c.addPoint(new Point2D(x, cy + 0.2 * h));
@@ -587,13 +595,40 @@ public final class DiagramArrange {
                 double gap = n == a || n == b ? 4 : isLabelNode(n) ? LABEL_CLEARANCE : CLEARANCE;
                 obstacles.add(Rects.inflate(rect(n), gap));
             }
-            List<Point2D> path = OrthoRouter.route(start, outA, end, outB, obstacles, STUB);
+            List<Point2D> path = OrthoRouter.route(start, outA, end, outB, obstacles, stubStart, stubEnd, occupied);
             if (path != null) {
                 for (int k = 1; k < path.size() - 1; k++) {
                     c.addPoint(path.get(k));
                 }
+                rememberSegments(occupied, path);
             }
         }
+    }
+
+    /** Запоминает горизонтальные и вертикальные участки проложенного маршрута. */
+    private static void rememberSegments(List<double[]> occupied, List<Point2D> path) {
+        for (int i = 1; i < path.size(); i++) {
+            Point2D a = path.get(i - 1), b = path.get(i);
+            double dx = Math.abs(b.getX() - a.getX()), dy = Math.abs(b.getY() - a.getY());
+            if (dy < 0.5 && dx > 4) {
+                occupied.add(new double[]{0, a.getY(), Math.min(a.getX(), b.getX()), Math.max(a.getX(), b.getX())});
+            } else if (dx < 0.5 && dy > 4) {
+                occupied.add(new double[]{1, a.getX(), Math.min(a.getY(), b.getY()), Math.max(a.getY(), b.getY())});
+            }
+        }
+    }
+
+    /**
+     * Отступ прямого участка от блока у начала или конца связи: не меньше STUB и не короче
+     * наконечника на этом конце с запасом, чтобы короткий хвост перед стрелкой не нарушал К3.3.
+     */
+    private static double stubFor(DiagramConnector connector, boolean start) {
+        ConnectorStyle style = ShapesFactory.connectorStyle(connector.getType());
+        if (style == null) {
+            return STUB;
+        }
+        double head = CheckRules.headLength(start ? style.start() : style.end());
+        return Math.max(STUB, head + CheckRules.HEAD_SEPARATION);
     }
 
     private static Point2D outward(Point2D anchor) {
@@ -651,27 +686,33 @@ public final class DiagramArrange {
             double dx = 0, dy = 0;
             if (!labelFree(box, blocks, placed, heads)) {
                 double w = box[2], h = box[3];
-                // перебор сдвигов от ближайших к дальним: вверх/вниз, в стороны и по диагонали
+                // Перебор сдвигов от ближайших к дальним: положения вплотную к краям препятствий
+                // (с нужным зазором) и частая сетка вокруг исходного места подписи.
                 List<double[]> candidates = new ArrayList<>();
-                for (int k = 1; k <= 5; k++) {
-                    double dyK = k * (h + 6);
-                    candidates.add(new double[]{0, -dyK});
-                    candidates.add(new double[]{0, dyK});
-                    for (int s = 1; s <= 2; s++) {
-                        double dxK = s * (w / 2 + 8);
-                        candidates.add(new double[]{-dxK, 0});
-                        candidates.add(new double[]{dxK, 0});
-                        candidates.add(new double[]{-dxK, -dyK});
-                        candidates.add(new double[]{dxK, -dyK});
-                        candidates.add(new double[]{-dxK, dyK});
-                        candidates.add(new double[]{dxK, dyK});
+                addEdgeCandidates(candidates, box, blocks, 2);
+                addEdgeCandidates(candidates, box, placed, LABEL_GAP);
+                addEdgeCandidates(candidates, box, heads, 1);
+                final double step = 16;
+                int radius = (int) Math.ceil(MAX_SHIFT / step);
+                for (int iy = -radius; iy <= radius; iy++) {
+                    for (int ix = -radius; ix <= radius; ix++) {
+                        if (ix == 0 && iy == 0) {
+                            continue;
+                        }
+                        candidates.add(new double[]{ix * step, iy * step});
                     }
                 }
                 candidates.sort(Comparator.comparingDouble(v -> Math.abs(v[0]) + Math.abs(v[1])));
+                double lastDx = Double.NaN, lastDy = Double.NaN;
                 for (double[] candidate : candidates) {
                     if (Math.abs(candidate[0]) > MAX_SHIFT || Math.abs(candidate[1]) > MAX_SHIFT) {
                         continue;
                     }
+                    if (Math.abs(candidate[0] - lastDx) < 0.01 && Math.abs(candidate[1] - lastDy) < 0.01) {
+                        continue;
+                    }
+                    lastDx = candidate[0];
+                    lastDy = candidate[1];
                     double[] trial = {box[0] + candidate[0], box[1] + candidate[1], w, h};
                     if (labelFree(trial, blocks, placed, heads)) {
                         dx = candidate[0];
@@ -687,6 +728,16 @@ public final class DiagramArrange {
                 c.setLabelOffset(index, new Point2D(old.getX() + dx, old.getY() + dy));
             }
             placed.add(box);
+        }
+    }
+
+    /** Сдвиги, ставящие подпись вплотную к краю препятствия с заданным зазором. */
+    private static void addEdgeCandidates(List<double[]> candidates, double[] box, List<double[]> rects, double margin) {
+        for (double[] r : rects) {
+            candidates.add(new double[]{r[0] - margin - (box[0] + box[2]), 0});
+            candidates.add(new double[]{r[0] + r[2] + margin - box[0], 0});
+            candidates.add(new double[]{0, r[1] - margin - (box[1] + box[3])});
+            candidates.add(new double[]{0, r[1] + r[3] + margin - box[1]});
         }
     }
 

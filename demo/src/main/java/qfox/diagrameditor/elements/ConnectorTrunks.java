@@ -9,6 +9,10 @@ import java.util.LinkedHashMap;
 
 import javafx.geometry.Point2D;
 
+import qfox.diagrameditor.check.CheckRules;
+import qfox.diagrameditor.elementShapes.ConnectorStyle;
+import qfox.diagrameditor.elementShapes.ShapesFactory;
+
 /**
  * Общие стволы соединителей: если несколько связей выходят из одной точки блока (или приходят в неё),
  * их первые изгибы выравниваются, поэтому линии идут по одной общей линии до ближайшей точки
@@ -154,12 +158,23 @@ public final class ConnectorTrunks {
             }
             for (Leg leg : same) {
                 double delta = far - leg.level;
-                if (delta <= EPS || delta >= leg.capacity - EPS) {
-                    continue;                    // уже на общей линии или не хватает длины следующего участка
+                double minTail = endpointStub(leg);
+                if (delta <= EPS || delta >= leg.capacity - minTail - EPS) {
+                    continue;                    // уже на общей линии или следующий участок стал бы короче хвоста перед наконечником
                 }
                 applyShift(leg, delta);
             }
         }
+    }
+
+    /** Минимальная длина прямого участка у дальнего конца связи: не короче наконечника с запасом. */
+    private static double endpointStub(Leg leg) {
+        ConnectorStyle style = ShapesFactory.connectorStyle(leg.connector.getType());
+        double head = 0;
+        if (style != null) {
+            head = CheckRules.headLength(leg.start ? style.end() : style.start());
+        }
+        return Math.max(14, head + CheckRules.HEAD_SEPARATION);
     }
 
     /** Сдвигает первый изгиб связи на delta вдоль её начального направления (от общей точки). */
