@@ -1142,9 +1142,9 @@ public class CanvasView {
         // модель сдвигается сразу, чтобы связи следовали за узлом; при отпускании положение зафиксирует команда
         element.setPosition(dragOrigin.add(tx, ty));
         if (element instanceof DiagramNode node) {
-            // концы связей выравниваются на лету: к стороне, обращённой к соседнему блоку, по узлам сетки
+            // концы связей выравниваются на лету: остаются на своей стороне у ближайшего пересечения сетки
             for (DiagramConnector dc : dragConnectorOrigins.keySet()) {
-                ConnectorAligner.align(dc, gridSize);
+                ConnectorAligner.align(dc, gridSize, Collections.singleton(node));
             }
             for (DiagramConnector dc : dragConnectorOrigins.keySet()) {
                 redrawConnector(dc);
@@ -1165,11 +1165,11 @@ public class CanvasView {
         dragTranslateY = 0;
 
         Map<DiagramConnector, ConnectorState> newStates = new IdentityHashMap<>();
-        if (element instanceof DiagramNode) {
+        if (element instanceof DiagramNode node) {
             // временно фиксируем конечное положение, чтобы снять выровненные состояния связей для команды
             element.setPosition(newPos);
             for (DiagramConnector dc : dragConnectorOrigins.keySet()) {
-                ConnectorAligner.align(dc, gridSize);
+                ConnectorAligner.align(dc, gridSize, Collections.singleton(node));
             }
             for (DiagramConnector dc : dragConnectorOrigins.keySet()) {
                 newStates.put(dc, dc.saveState());
@@ -1294,7 +1294,7 @@ public class CanvasView {
             dc.setPosition(dc.startPoint().add(delta));
         }
         for (DiagramConnector dc : groupAlignedOrigins.keySet()) {
-            ConnectorAligner.align(dc, gridSize);
+            ConnectorAligner.align(dc, gridSize, groupOrigins.keySet());
         }
         for (Map.Entry<DiagramElement, StackPane> entry : selectionBadges.entrySet()) {
             DiagramElement selected = entry.getKey();
@@ -1752,7 +1752,7 @@ public class CanvasView {
             if (!selectedConnectors.contains(dc)) {
                 dc.applyState(origins.get(dc));
             }
-            ConnectorAligner.align(dc, gridSize);
+            ConnectorAligner.align(dc, gridSize, movedNodes);
         }
         List<DiagramElement> moved = new ArrayList<>();
         moved.addAll(movedNodes);

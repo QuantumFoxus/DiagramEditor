@@ -1,10 +1,14 @@
 package qfox.diagrameditor.elements;
 
+import java.util.Collection;
+
 import javafx.geometry.Point2D;
 
 /**
- * Выравнивание концов связей при перемещении блоков: привязанный конец каждый раз ставится
- * на пересечение сетки со стороной блока, обращённой к другому концу (или к центру соседнего блока).
+ * Выравнивание концов связей при перемещении блоков: привязанный к перемещаемому блоку конец остаётся
+ * на своей стороне и притягивается к ближайшему к текущему месту подключения пересечению сетки с контуром.
+ * Сторона выбирается по текущему якорю, а не по положению соседнего блока, поэтому связь не перескакивает
+ * на другую сторону и не ломается при переносе. Концы на неподвижных блоках не трогаются.
  */
 public final class ConnectorAligner {
 
@@ -13,11 +17,17 @@ public final class ConnectorAligner {
     private ConnectorAligner() {
     }
 
-    /**
-     * Переставляет якоря связи на выровненные позиции. Для соседнего блока ориентиром служит его центр,
-     * для свободного конца — сама точка конца. Возвращает true, если хотя бы один якорь изменился.
-     */
+    /** Притягивает к сетке оба привязанных конца связи (общий случай без списка перемещаемых блоков). */
     public static boolean align(DiagramConnector dc, double gridSize) {
+        return align(dc, gridSize, null);
+    }
+
+    /**
+     * Притягивает к ближайшим к текущим местам подключения пересечениям сетки якоря, лежащие на
+     * перемещаемых блоках movedNodes (null — все привязанные концы). Свободные и неподвижные концы
+     * не затрагиваются. Возвращает true, если хотя бы один якорь изменился.
+     */
+    public static boolean align(DiagramConnector dc, double gridSize, Collection<DiagramNode> movedNodes) {
         if (dc == null) {
             return false;
         }
@@ -27,36 +37,23 @@ public final class ConnectorAligner {
             return false;               // петля на том же блоке: оба конца должны двигаться вместе с ним без перекоса
         }
         boolean changed = false;
-        if (fromElement instanceof DiagramNode from && dc.getFromAnchor() != null) {
-            Point2D target = targetPoint(toElement, dc.endPoint());
-            if (target != null) {
-                Point2D anchor = from.anchorFor(target, target, gridSize);
-                if (!sameAnchor(anchor, dc.getFromAnchor())) {
-                    dc.attachFrom(from, anchor);
-                    changed = true;
-                }
+        if (fromElement instanceof DiagramNode from && dc.getFromAnchor() != null
+                && (movedNodes == null || movedNodes.contains(from))) {
+            Point2D anchor = from.snapAnchor(dc.getFromAnchor(), gridSize);
+            if (!sameAnchor(anchor, dc.getFromAnchor())) {
+                dc.attachFrom(from, anchor);
+                changed = true;
             }
         }
-        if (toElement instanceof DiagramNode to && dc.getToAnchor() != null) {
-            Point2D target = targetPoint(fromElement, dc.startPoint());
-            if (target != null) {
-                Point2D anchor = to.anchorFor(target, target, gridSize);
-                if (!sameAnchor(anchor, dc.getToAnchor())) {
-                    dc.attachTo(to, anchor);
-                    changed = true;
-                }
+        if (toElement instanceof DiagramNode to && dc.getToAnchor() != null
+                && (movedNodes == null || movedNodes.contains(to))) {
+            Point2D anchor = to.snapAnchor(dc.getToAnchor(), gridSize);
+            if (!sameAnchor(anchor, dc.getToAnchor())) {
+                dc.attachTo(to, anchor);
+                changed = true;
             }
         }
         return changed;
-    }
-
-    private static Point2D targetPoint(DiagramElement other, Point2D freePoint) {
-        if (other instanceof DiagramNode node) {
-            Point2D pos = node.getPosition();
-            Point2D size = node.getSize();
-            return new Point2D(pos.getX() + size.getX() / 2, pos.getY() + size.getY() / 2);
-        }
-        return freePoint;
     }
 
     private static boolean sameAnchor(Point2D a, Point2D b) {
