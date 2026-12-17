@@ -93,6 +93,8 @@ Demo Diagram Editor — это приложение на JavaFX для созд�
 
 Готовый образ приложения со встроенной средой выполнения собирается командой `mvn javafx:jlink` и лежит в `target/image`; запускается файлом `target\image\bin\DiagramEditor.bat` (в Linux и macOS — `DiagramEditor`).
 
+Linux-релиз запускается файлом `DiagramEditor` (или `DiagramEditor/bin/DiagramEditor`). Нужен графический сеанс с GTK 3 и X11/XWayland; в WSL подходит WSLg или установленный X-сервер. Если переменная `DISPLAY` не задана, лаунчер сам подключается к локальному X-серверу WSLg (`:0`).
+
 ## Пакетный экспорт
 
 Без открытия окна диаграмма сохраняется в PNG:
