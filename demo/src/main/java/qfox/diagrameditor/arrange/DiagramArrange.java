@@ -23,7 +23,6 @@ import qfox.diagrameditor.elementShapes.Shape;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
 import qfox.diagrameditor.elementShapes.TextMetrics;
 import qfox.diagrameditor.elementShapes.TextShape;
-import qfox.diagrameditor.elements.ConnectorHops;
 import qfox.diagrameditor.elements.ConnectorTrunks;
 import qfox.diagrameditor.elements.Diagram;
 import qfox.diagrameditor.elements.DiagramConnector;
@@ -134,7 +133,7 @@ public final class DiagramArrange {
         computeRoutes(nodes, connectors);
         ConnectorTrunks.harmonize(diagram);
         // подписи разводятся с учётом тех же «мостиков», которые затем нарисует холст
-        Map<DiagramConnector, List<Point2D>> hops = ConnectorHops.compute(connectors);
+        Map<DiagramConnector, List<Point2D>> hops = DiagramConnector.computeHops(connectors);
         for (DiagramConnector connector : connectors) {
             connector.setHops(hops.getOrDefault(connector, List.of()));
         }

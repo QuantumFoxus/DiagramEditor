@@ -19,7 +19,6 @@ import qfox.diagrameditor.elementShapes.Shape;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
 import qfox.diagrameditor.elementShapes.TextShape;
 import qfox.diagrameditor.elements.ConnectorAligner;
-import qfox.diagrameditor.elements.ConnectorHops;
 import qfox.diagrameditor.elements.ConnectorState;
 import qfox.diagrameditor.elements.DiagramConnector;
 import qfox.diagrameditor.elements.DiagramElement;
@@ -571,7 +570,7 @@ public class CanvasView {
 
     /** «Мостики»: места, где горизонтальный участок одной связи пересекает вертикальный участок другой. */
     private Map<DiagramConnector, List<Point2D>> computeHops(List<DiagramConnector> connectors) {
-        return ConnectorHops.compute(connectors);
+        return DiagramConnector.computeHops(connectors);
     }
 
     // ------------------------------------------------------------------ проведение связи мышью
