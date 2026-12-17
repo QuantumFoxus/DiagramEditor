@@ -217,7 +217,7 @@ public class DiagramConnector implements DiagramElement {
             Point2D a = pts.get(i - 1), b = pts.get(i);
             Point2D d = b.subtract(a);
             double len2 = d.getX() * d.getX() + d.getY() * d.getY();
-            double k = len2 < 1e-9 ? 0 : Math.max(0, Math.min(1, point.subtract(a).dotProduct(d) / len2));
+            double k = len2 < 1e-12 ? 0 : Math.max(0, Math.min(1, point.subtract(a).dotProduct(d) / len2));
             Point2D candidate = a.add(d.multiply(k));
             double dist = candidate.distance(point);
             if (dist < bestDistance) {
@@ -227,11 +227,15 @@ public class DiagramConnector implements DiagramElement {
             }
             travelled += Math.sqrt(len2);
         }
-        // точка встаёт после всех промежуточных точек, которые лежат на линии раньше неё
+        // Промежуточные точки нумеруются строго по порядку пути вдоль линии.
+        // Проекция каждой точки ищется только начиная с места предыдущей: даже если
+        // ортогональная прокладка слегка сдвинула точку с ломаной, порядок не ломается.
         int index = 0;
+        double previousArc = 0;
         for (Point2D waypoint : points) {
-            Double position = positionOnRoute(pts, waypoint);
-            if (position != null && position <= at + EPS) {
+            double position = routeArcAtOrAfter(pts, waypoint, previousArc);
+            previousArc = position;
+            if (position <= at + EPS) {
                 index++;
             }
         }
@@ -240,22 +244,35 @@ public class DiagramConnector implements DiagramElement {
         return index;
     }
 
-    /** Пройденный по ломаной путь до точки; null — ломаная через неё не проходит. */
-    private static Double positionOnRoute(List<Point2D> pts, Point2D point) {
+    /** Ближайшая к точке позиция на ломаной, не раньше minArc (в единицах пройденного пути). */
+    private static double routeArcAtOrAfter(List<Point2D> pts, Point2D point, double minArc) {
+        double bestDistance = Double.MAX_VALUE;
+        double bestArc = minArc;
         double travelled = 0;
         for (int i = 1; i < pts.size(); i++) {
             Point2D a = pts.get(i - 1), b = pts.get(i);
             Point2D d = b.subtract(a);
             double len2 = d.getX() * d.getX() + d.getY() * d.getY();
-            if (len2 > 1e-9) {
-                double k = Math.max(0, Math.min(1, point.subtract(a).dotProduct(d) / len2));
-                if (a.add(d.multiply(k)).distance(point) < EPS) {
-                    return travelled + Math.sqrt(len2) * k;
-                }
+            if (len2 <= 1e-12) {
+                continue;
             }
-            travelled += Math.sqrt(len2);
+            double len = Math.sqrt(len2);
+            double segStart = travelled, segEnd = travelled + len;
+            travelled = segEnd;
+            if (segEnd < minArc - EPS) {
+                continue;
+            }
+            double k = Math.max(0, Math.min(1, point.subtract(a).dotProduct(d) / len2));
+            double arc = Math.max(minArc, Math.min(segEnd, segStart + len * k));
+            double kk = (arc - segStart) / len;
+            Point2D candidate = a.add(d.multiply(kk));
+            double distance = candidate.distance(point);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestArc = arc;
+            }
         }
-        return null;
+        return bestArc;
     }
 
     public void setPoint(int index, Point2D point) {

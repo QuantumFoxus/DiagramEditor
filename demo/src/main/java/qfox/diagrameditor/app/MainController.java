@@ -4,7 +4,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +26,6 @@ import qfox.diagrameditor.elements.DiagramConnector;
 import qfox.diagrameditor.elements.DiagramElement;
 import qfox.diagrameditor.elements.DiagramNode;
 import qfox.diagrameditor.imp.DiagramImport;
-import qfox.diagrameditor.imp.NodeFit;
 import qfox.diagrameditor.memento.HistoryManager;
 import qfox.diagrameditor.memento.Memento;
 import javafx.animation.FadeTransition;
@@ -166,12 +164,7 @@ public class MainController implements CanvasListener {
     private DiagramElement lastSelected;
     private TextArea firstText;         // первое текстовое поле панели параметров
 
-    // живой предпросмотр текста из панели параметров (одна команда отмены на сеанс правки)
-    private DiagramElement livePreviewElement;
-    private Point2D livePreviewBaseSize;
-    private String[] livePreviewBaseTexts;
-    private boolean livePreviewDirty;
-    private boolean livePreviewSuppressing;
+    private boolean livePanelCoalesced; // правки одного элемента в панели объединяются в один шаг отмены
 
     private final List<DiagramElement> clipboard = new ArrayList<>();
     private int pasteCount;
@@ -1044,8 +1037,9 @@ public class MainController implements CanvasListener {
             return false;
         }
         DiagramConnector connector = new DiagramConnector(type, from, to, from.getPosition());
-        List<Point2D> fromAnchors = connectionAnchors(from, to);
-        List<Point2D> toAnchors = connectionAnchors(to, from);
+        double grid = view.getGridSize();
+        List<Point2D> fromAnchors = connectionAnchors(from, to, grid);
+        List<Point2D> toAnchors = connectionAnchors(to, from, grid);
         Point2D bestFrom = fromAnchors.get(0), bestTo = toAnchors.get(0);
         double bestLength = Double.POSITIVE_INFINITY;
         int bestBends = Integer.MAX_VALUE;
@@ -1081,7 +1075,7 @@ public class MainController implements CanvasListener {
         return true;
     }
 
-    private static List<Point2D> connectionAnchors(DiagramNode node, DiagramNode other) {
+    private static List<Point2D> connectionAnchors(DiagramNode node, DiagramNode other, double grid) {
         Point2D pos = node.getPosition();
         double w = Math.max(1, node.getSize().getX());
         double h = Math.max(1, node.getSize().getY());
@@ -1098,9 +1092,10 @@ public class MainController implements CanvasListener {
         raw.add(new Point2D(1, v));
         raw.add(new Point2D(u, 0));
         raw.add(new Point2D(u, 1));
-        raw.add(node.anchorFor(otherCenter, otherCenter));
+        raw.add(node.anchorFor(otherCenter, otherCenter, grid));
         List<Point2D> unique = new ArrayList<>();
-        for (Point2D anchor : raw) {
+        for (Point2D rawAnchor : raw) {
+            Point2D anchor = node.snapAnchor(rawAnchor, grid);
             boolean duplicate = false;
             for (Point2D kept : unique) {
                 if (Math.abs(anchor.getX() - kept.getX()) < 0.02 && Math.abs(anchor.getY() - kept.getY()) < 0.02) {
@@ -1261,84 +1256,14 @@ public class MainController implements CanvasListener {
         }
     }
 
-    /** Завершает живой предпросмотр текста и записывает одно изменение в историю. */
-    private void settleLivePreview() {
-        if (livePreviewElement == null) {
-            return;
-        }
-        DiagramElement element = livePreviewElement;
-        Point2D baseSize = livePreviewBaseSize;
-        String[] baseTexts = livePreviewBaseTexts;
-        boolean dirty = livePreviewDirty;
-        livePreviewElement = null;
-        livePreviewBaseSize = null;
-        livePreviewBaseTexts = null;
-        livePreviewDirty = false;
-        if (!dirty) {
-            return;
-        }
-        livePreviewSuppressing = true;
-        try {
-            if (element instanceof DiagramNode node) {
-                Point2D finalSize = node.getSize();
-                String[] finalTexts = node.getTexts().clone();
-                boolean same = Arrays.equals(finalTexts, baseTexts)
-                        && finalSize.getX() == baseSize.getX() && finalSize.getY() == baseSize.getY();
-                node.setSize(baseSize);
-                node.setTexts(baseTexts);
-                if (!same) {
-                    Point2D newSize = finalSize.getX() == baseSize.getX() && finalSize.getY() == baseSize.getY()
-                            ? null : finalSize;
-                    controller.updateElement(node, null, newSize, finalTexts);
-                }
-            } else {
-                String[] finalTexts = element.getTexts().clone();
-                boolean same = Arrays.equals(finalTexts, baseTexts);
-                element.setTexts(baseTexts);
-                if (!same) {
-                    controller.updateElement(element, null, null, finalTexts);
-                }
-            }
-        } finally {
-            livePreviewSuppressing = false;
-        }
-        if (undoButton != null) {
-            undoButton.setDisable(controller.isUndoEmpty());
-        }
-        if (redoButton != null) {
-            redoButton.setDisable(controller.isRedoEmpty());
-        }
-    }
-
-    /** Мгновенно отражает текст из панели параметров на блоке/связи, растягивая блок под надпись. */
-    private void previewLiveText(DiagramElement element, TextArea[] areas, Point2D baseSize, String[] baseTexts) {
-        if (livePreviewSuppressing || livePreviewElement != element) {
-            return;
-        }
-        livePreviewDirty = true;
-        String[] current = new String[baseTexts.length];
-        for (int i = 0; i < baseTexts.length; i++) {
-            current[i] = i < areas.length && areas[i].getText() != null ? areas[i].getText() : "";
-        }
-        livePreviewSuppressing = true;
-        try {
-            if (element instanceof DiagramNode node) {
-                node.setSize(baseSize);
-                node.setTexts(current);
-                Point2D fitted = NodeFit.fitSize(node, baseSize);
-                node.setSize(fitted);
-            } else {
-                element.setTexts(current);
-            }
-            updateCanvas();
-        } finally {
-            livePreviewSuppressing = false;
-        }
+    /** Завершает серию правок панели: следующие изменения снова начнут отдельный шаг отмены. */
+    private void endPanelSession() {
+        livePanelCoalesced = false;
     }
 
     /** Заглушка панели параметров, когда ни один элемент не выбран: подсказка и состав схемы. */
     private void showPropertiesPlaceholder() {
-        settleLivePreview();
+        endPanelSession();
         int nodes = 0, links = 0;
         if (controller != null) {
             for (DiagramElement element : controller.getModel().getElements()) {
@@ -1554,6 +1479,13 @@ public class MainController implements CanvasListener {
     private void showCanvasContextMenu(ContextMenuEvent e) {
         if (canvasMenu == null) {
             return;
+        }
+        if (view != null && (view.consumeContextMenuSuppression() || view.isCanvasMarkerTarget(e.getTarget()))) {
+            if (canvasMenu.isShowing()) {
+                canvasMenu.hide();
+            }
+            e.consume();
+            return;                         // по маркерам и точкам излома меню не открывается
         }
         DiagramElement clicked = elementForTarget(e.getTarget());
         List<MenuItem> items = new ArrayList<>();
@@ -1771,7 +1703,7 @@ public class MainController implements CanvasListener {
     }
 
     public void showProperties(DiagramElement element) {
-        settleLivePreview();
+        endPanelSession();
         VBox content = new VBox(5);
         content.setPadding(new Insets(5));
         String type = element.getType();
@@ -1779,18 +1711,17 @@ public class MainController implements CanvasListener {
         titleLabel.getStyleClass().add("section-title");
         content.getChildren().add(titleLabel);
 
-        boolean isNode = element instanceof DiagramNode;
-        Point2D pos = element.getPosition(), size = element.getSize();
-        String[] texts = element.getTexts().clone();
-        livePreviewElement = element;
-        livePreviewBaseSize = size;
-        livePreviewBaseTexts = texts.clone();
-        livePreviewDirty = false;
-        livePreviewSuppressing = false;
-        TextField xField = isNode ? numberField(pos.getX()) : null;
-        TextField yField = isNode ? numberField(pos.getY()) : null;
-        TextField widthField = isNode ? numberField(size.getX()) : null;
-        TextField heightField = isNode ? numberField(size.getY()) : null;
+        final boolean isNode = element instanceof DiagramNode;
+        final Point2D basePos = element.getPosition();
+        final Point2D baseSize = element.getSize();
+        final String[] baseTexts = element.getTexts().clone();
+        final DiagramNode node = isNode ? (DiagramNode) element : null;
+        final Boolean baseBold = node != null ? node.isBold() : null;
+        final Boolean baseItalic = node != null ? node.isItalic() : null;
+        TextField xField = isNode ? numberField(basePos.getX()) : null;
+        TextField yField = isNode ? numberField(basePos.getY()) : null;
+        TextField widthField = isNode ? numberField(baseSize.getX()) : null;
+        TextField heightField = isNode ? numberField(baseSize.getY()) : null;
 
         if (isNode) {
             content.getChildren().add(new Label("Позиция:"));
@@ -1810,45 +1741,26 @@ public class MainController implements CanvasListener {
             straightBox = null;
         }
 
-        Button applyBtn = new Button("Применить");
-        applyBtn.getStyleClass().add("primary-button");
         String[] names = ShapesFactory.textNames(type);
-        TextArea[] areas = new TextArea[texts.length];
-        for (int i = 0; i < texts.length; i++) {
+        TextArea[] areas = new TextArea[baseTexts.length];
+        for (int i = 0; i < baseTexts.length; i++) {
             content.getChildren().add(new Label(i < names.length ? names[i] : "Текст"));
-            TextArea area = new TextArea(texts[i]);
+            TextArea area = new TextArea(baseTexts[i]);
             area.setWrapText(true);
             area.setPrefRowCount(2);
-            // Enter переводит строку, Ctrl+Enter применяет изменения
-            area.addEventFilter(KeyEvent.KEY_PRESSED, ev -> {
-                if (ev.isControlDown() && ev.getCode() == KeyCode.ENTER) {
-                    applyBtn.fire();
-                    ev.consume();
-                }
-            });
             areas[i] = area;
             content.getChildren().add(area);
-        }
-        for (TextArea area : areas) {
-            area.textProperty().addListener((obs, oldText, newText) -> {
-                previewLiveText(element, areas, size, texts);
-                if (element instanceof DiagramNode updated && widthField != null && heightField != null) {
-                    widthField.setText(String.valueOf(Math.round(updated.getSize().getX() * 10) / 10.0));
-                    heightField.setText(String.valueOf(Math.round(updated.getSize().getY() * 10) / 10.0));
-                }
-            });
         }
         firstText = areas.length > 0 ? areas[0] : null;
 
         // начертание текстов узла (у элемента без текстов выбирать нечего)
-        DiagramNode node = isNode ? (DiagramNode) element : null;
         final CheckBox boldBox, italicBox;
         if (node != null && areas.length > 0) {
             content.getChildren().add(new Label("Начертание текста:"));
             boldBox = new CheckBox("Жирный");
             italicBox = new CheckBox("Курсив");
-            boldBox.setSelected(node.isBold());
-            italicBox.setSelected(node.isItalic());
+            boldBox.setSelected(baseBold);
+            italicBox.setSelected(baseItalic);
             boldBox.setTooltip(new Tooltip("Жирное начертание всех надписей элемента"));
             italicBox.setTooltip(new Tooltip("Курсивное начертание всех надписей элемента"));
             content.getChildren().add(new HBox(12, boldBox, italicBox));
@@ -1856,82 +1768,102 @@ public class MainController implements CanvasListener {
             boldBox = italicBox = null;
         }
 
-        applyBtn.setOnAction(ev -> {
+        final boolean[] panelUpdating = {false};
+        final Runnable apply = () -> {
+            if (panelUpdating[0]) {
+                return;
+            }
             Point2D newPos = null, newSize = null;
             if (isNode) {
                 Double x = parseNumber(xField.getText()), y = parseNumber(yField.getText());
                 Double w = parseNumber(widthField.getText()), h = parseNumber(heightField.getText());
-                if (x != null && y != null && (x != pos.getX() || y != pos.getY())) {
+                if (x != null && y != null && (x != basePos.getX() || y != basePos.getY())) {
                     newPos = new Point2D(x, y);
                 }
-                if (w != null && h != null && w > 0 && h > 0 && (w != size.getX() || h != size.getY())) {
+                if (w != null && h != null && w > 0 && h > 0
+                        && (w != baseSize.getX() || h != baseSize.getY())) {
                     newSize = new Point2D(w, h);
                 }
             }
 
             String[] newTexts = null;
             for (int i = 0; i < areas.length; i++) {
-                if (!areas[i].getText().equals(texts[i])) {
-                    newTexts = newTexts == null ? texts.clone() : newTexts;
+                if (!areas[i].getText().equals(baseTexts[i])) {
+                    newTexts = newTexts == null ? baseTexts.clone() : newTexts;
                     newTexts[i] = areas[i].getText();
                 }
             }
 
-            Boolean newBold = null, newItalic = null;          // меняется только то начертание, у которого сняли или поставили флажок
+            Boolean newBold = null, newItalic = null;
             if (node != null && boldBox != null) {
-                if (boldBox.isSelected() != node.isBold()) {
+                if (boldBox.isSelected() != baseBold) {
                     newBold = boldBox.isSelected();
                 }
-                if (italicBox.isSelected() != node.isItalic()) {
+                if (italicBox.isSelected() != baseItalic) {
                     newItalic = italicBox.isSelected();
                 }
             }
 
-            boolean hasChanges = newPos != null || newSize != null || newTexts != null
+            boolean elementChanges = newPos != null || newSize != null || newTexts != null
                     || newBold != null || newItalic != null;
-            if (hasChanges) {
-                // живой предпросмотр уже изменил модель — возвращаем исходное состояние,
-                // чтобы команда отмены запомнила именно его
-                livePreviewSuppressing = true;
-                try {
-                    if (node != null) {
-                        node.setSize(size);
-                        node.setTexts(texts);
-                    } else {
-                        element.setTexts(texts);
-                    }
-                } finally {
-                    livePreviewSuppressing = false;
-                }
-                livePreviewElement = null;
-                livePreviewBaseSize = null;
-                livePreviewBaseTexts = null;
-                livePreviewDirty = false;
-                controller.updateElement(element, newPos, newSize, newTexts, newBold, newItalic);
-            } else {
-                livePreviewElement = null;
-                livePreviewBaseSize = null;
-                livePreviewBaseTexts = null;
-                livePreviewDirty = false;
-            }
+            boolean straightChange = false;
             if (connector != null && straightBox != null) {
                 boolean wantOrthogonal = !straightBox.isSelected();
-                if (wantOrthogonal != connector.isOrthogonal()) {
-                    controller.setConnectorOrthogonal(connector, wantOrthogonal);
-                }
+                straightChange = wantOrthogonal != connector.isOrthogonal();
+            }
+            if (!elementChanges && !straightChange) {
+                return;
+            }
+            if (elementChanges) {
+                controller.updateElementLive(element, newPos, newSize, newTexts,
+                        newBold, newItalic, livePanelCoalesced);
+                livePanelCoalesced = true;
+            }
+            if (straightChange) {
+                controller.setConnectorOrthogonal(connector, !straightBox.isSelected());
             }
             updateCanvas();
-            if (node != null) {
-                if (widthField != null) {
-                    widthField.setText(String.valueOf(Math.round(node.getSize().getX() * 10) / 10.0));
-                }
-                if (heightField != null) {
-                    heightField.setText(String.valueOf(Math.round(node.getSize().getY() * 10) / 10.0));
+            if (node != null && widthField != null && heightField != null) {
+                Double shownW = parseNumber(widthField.getText()), shownH = parseNumber(heightField.getText());
+                panelUpdating[0] = true;
+                try {
+                    if (shownW != null && Math.abs(shownW - node.getSize().getX()) > 0.05
+                            && !widthField.isFocused()) {
+                        widthField.setText(formatNumber(node.getSize().getX()));
+                    }
+                    if (shownH != null && Math.abs(shownH - node.getSize().getY()) > 0.05
+                            && !heightField.isFocused()) {
+                        heightField.setText(formatNumber(node.getSize().getY()));
+                    }
+                } finally {
+                    panelUpdating[0] = false;
                 }
             }
-        });
+        };
 
-        content.getChildren().add(applyBtn);
+        if (xField != null) {
+            xField.textProperty().addListener((obs, oldText, newText) -> apply.run());
+            yField.textProperty().addListener((obs, oldText, newText) -> apply.run());
+            widthField.textProperty().addListener((obs, oldText, newText) -> apply.run());
+            heightField.textProperty().addListener((obs, oldText, newText) -> apply.run());
+        }
+        for (TextArea area : areas) {
+            area.addEventFilter(KeyEvent.KEY_PRESSED, ev -> {
+                if (ev.isControlDown() && ev.getCode() == KeyCode.ENTER) {
+                    apply.run();
+                    ev.consume();
+                }
+            });
+            area.textProperty().addListener((obs, oldText, newText) -> apply.run());
+        }
+        if (boldBox != null) {
+            boldBox.selectedProperty().addListener((obs, was, now) -> apply.run());
+            italicBox.selectedProperty().addListener((obs, was, now) -> apply.run());
+        }
+        if (straightBox != null) {
+            straightBox.selectedProperty().addListener((obs, was, now) -> apply.run());
+        }
+
         content.setOpacity(0);
         propertiesPane.setContent(content);
         FadeTransition fade = new FadeTransition(Duration.millis(140), content);
@@ -1942,7 +1874,7 @@ public class MainController implements CanvasListener {
 
     /** Панель параметров при групповом выделении: состав группы и подсказка о переносе. */
     private void showMultiSelection(List<DiagramElement> selected) {
-        settleLivePreview();
+        endPanelSession();
         int nodes = 0, links = 0;
         for (DiagramElement element : selected) {
             if (element instanceof DiagramNode) {
@@ -1970,8 +1902,12 @@ public class MainController implements CanvasListener {
     }
 
     private static TextField numberField(double value) {
-        TextField field = new TextField(Double.isFinite(value) ? String.valueOf(Math.round(value * 10) / 10.0) : "0");
+        TextField field = new TextField(formatNumber(value));
         return field;
+    }
+
+    private static String formatNumber(double value) {
+        return String.valueOf(Double.isFinite(value) ? Math.round(value * 10) / 10.0 : 0);
     }
 
     private static HBox fieldsRow(String firstCaption, TextField first, String secondCaption, TextField second) {
@@ -2026,6 +1962,9 @@ public class MainController implements CanvasListener {
     public void onElementMoveFinished(DiagramElement element, Point2D newPos) {
         controller.moveElement(element, newPos);
         updateCanvas();
+        if (lastSelected == element) {
+            showProperties(element);
+        }
     }
 
     @Override
@@ -2039,6 +1978,9 @@ public class MainController implements CanvasListener {
     public void onElementResized(DiagramElement element, Point2D newSize) {
         controller.resizeElement(element, newSize);
         updateCanvas();
+        if (lastSelected == element) {
+            showProperties(element);
+        }
     }
 
     @Override

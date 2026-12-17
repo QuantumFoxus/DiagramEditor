@@ -115,6 +115,16 @@ public class DiagramController {
         System.out.println("Element updated: new position = " + element.getPosition().toString() + " new size = " + element.getSize().toString() + " Texts:" + Arrays.deepToString(element.getTexts()));
     }
 
+    /** Изменение из панели параметров: применяется сразу, coalesce объединяет серию правок в один шаг отмены. */
+    public void updateElementLive(DiagramElement element, Point2D newPos, Point2D newSize, String[] newTexts,
+                                  Boolean newBold, Boolean newItalic, boolean coalesce) {
+        if (newPos == null && newSize == null && newTexts == null && newBold == null && newItalic == null) {
+            return;
+        }
+        invoker.executeCommand(new UpdateElementCommand(element, newPos, newSize, newTexts, newBold, newItalic), coalesce);
+        System.out.println("Element updated: new position = " + element.getPosition().toString() + " new size = " + element.getSize().toString() + " Texts:" + Arrays.deepToString(element.getTexts()));
+    }
+
     /** Фиксирует изменение формы связи, сделанное в холсте, чтобы его можно было отменить. */
     public void editConnector(DiagramConnector connector, ConnectorState before) {
         invoker.executeCommand(new EditConnectorCommand(connector, before));

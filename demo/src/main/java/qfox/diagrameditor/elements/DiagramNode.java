@@ -123,6 +123,14 @@ public class DiagramNode implements DiagramElement {
      * а если точка близка и к стороне, обращённой к другому концу связи (other), — эта сторона.
      */
     public Point2D anchorFor(Point2D point, Point2D other) {
+        return anchorFor(point, other, 0);
+    }
+
+    /**
+     * То же с привязкой к сетке: конец ставится туда, где линия сетки пересекает сторону (контур) блока.
+     * gridSize — шаг сетки; 0 или 1 — без привязки.
+     */
+    public Point2D anchorFor(Point2D point, Point2D other, double gridSize) {
         double w = size.getX(), h = size.getY();
         double lu = clamp((point.getX() - position.getX()) / w);
         double lv = clamp((point.getY() - position.getY()) / h);
@@ -143,12 +151,50 @@ public class DiagramNode implements DiagramElement {
         }
 
         double along = clamp((side < 2 ? lv : lu), 0.03, 0.97);
-        return switch (side) {
+        Point2D anchor = switch (side) {
             case 0 -> new Point2D(0, along);
             case 1 -> new Point2D(1, along);
             case 2 -> new Point2D(along, 0);
             default -> new Point2D(along, 1);
         };
+        return snapAnchor(anchor, gridSize);
+    }
+
+    /**
+     * Сдвигает якорь вдоль его стороны к ближайшему пересечению стороны с линией сетки:
+     * для левой/правой стороны выравнивается координата Y, для верхней/нижней — X.
+     */
+    public Point2D snapAnchor(Point2D anchor, double gridSize) {
+        if (anchor == null || !(gridSize > 1) || !Double.isFinite(gridSize)) {
+            return anchor;
+        }
+        double u = anchor.getX(), v = anchor.getY();
+        boolean verticalSide = Math.abs(u - 0.5) >= Math.abs(v - 0.5);
+        double base = verticalSide ? position.getY() : position.getX();
+        double length = verticalSide ? size.getY() : size.getX();
+        if (!(length > 1e-9)) {
+            return anchor;
+        }
+        double along = verticalSide ? v : u;
+        double minCoord = base + 0.03 * length;
+        double maxCoord = base + 0.97 * length;
+        double raw = base + along * length;
+        double snapped = snapAlongToGrid(raw, gridSize, minCoord, maxCoord);
+        double snappedAlong = (snapped - base) / length;
+        if (verticalSide) {
+            return new Point2D(u >= 0.5 ? 1 : 0, snappedAlong);
+        }
+        return new Point2D(snappedAlong, v >= 0.5 ? 1 : 0);
+    }
+
+    private static double snapAlongToGrid(double raw, double grid, double lo, double hi) {
+        long first = (long) Math.ceil(lo / grid - 1e-9);
+        long last = (long) Math.floor(hi / grid + 1e-9);
+        if (first <= last) {
+            long k = Math.max(first, Math.min(last, Math.round(raw / grid)));
+            return k * grid;
+        }
+        return Math.max(lo, Math.min(hi, raw));
     }
 
     private static double clamp(double value) {

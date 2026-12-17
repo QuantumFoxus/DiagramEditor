@@ -34,6 +34,11 @@ public class UpdateElementCommand implements Command {
         this.newItalic = newItalic;
     }
 
+    /** Относится ли команда к тому же элементу (для объединения живой правки из панели параметров). */
+    boolean sameElement(UpdateElementCommand other) {
+        return other != null && other.element == element;
+    }
+
     @Override
     public void execute() {
         oldPos = element.getPosition();

@@ -73,6 +73,7 @@ public class CanvasView {
     private Circle selectedTopRight;
     private Circle selectedBottomLeft;
     private final List<Circle> pointHandles = new ArrayList<>();
+    private long suppressContextMenuUntil;   // после ПКМ по точке излома меню не показывается
     private DiagramElement draggedElement;
     private final Map<DiagramElement, List<Node>> elementNodes = new HashMap<>();
     private final Set<Node> linkLabels = Collections.newSetFromMap(new IdentityHashMap<>());   // подписи связей: рисуются над узлами
@@ -134,6 +135,28 @@ public class CanvasView {
     /** Пока поставщик возвращает тип связи, нажатие на холсте начинает проводить новую связь. */
     public void setLinkTool(Supplier<String> linkTool) {
         this.linkTool = linkTool;
+    }
+
+    /** Поглощает одно контекстное меню сразу после правого щелчка по точке излома. */
+    public boolean consumeContextMenuSuppression() {
+        if (System.nanoTime() < suppressContextMenuUntil) {
+            suppressContextMenuUntil = 0;
+            return true;
+        }
+        return false;
+    }
+
+    /** Цель события — маркер выделения/точка/угол, а не элемент схемы. */
+    public boolean isCanvasMarkerTarget(Object target) {
+        if (!(target instanceof Node node)) {
+            return false;
+        }
+        for (Node n = node; n != null; n = n.getParent()) {
+            if ("canvas-marker".equals(n.getUserData())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ отрисовка
@@ -584,7 +607,7 @@ public class CanvasView {
         pendingLink = new DiagramConnector(type, p, p);
         DiagramNode node = findNodeNear(e.getSceneX(), e.getSceneY(), null);
         if (node != null) {
-            pendingLink.attachFrom(node, node.anchorFor(p, null));
+            pendingLink.attachFrom(node, node.anchorFor(p, null, gridSize));
         }
         drawPendingLink();
     }
@@ -593,11 +616,11 @@ public class CanvasView {
         Point2D p = canvasPoint(e);
         if (pendingLink.getFromElement() instanceof DiagramNode from) {
             // сторона узла-источника выбирается заново: теперь видно, где окажется конец
-            pendingLink.attachFrom(from, from.anchorFor(linkStart, p));
+            pendingLink.attachFrom(from, from.anchorFor(linkStart, p, gridSize));
         }
         DiagramNode node = findNodeNear(e.getSceneX(), e.getSceneY(), pendingLink);
         if (node != null && node != pendingLink.getFromElement()) {
-            pendingLink.attachTo(node, node.anchorFor(p, pendingLink.startPoint()));
+            pendingLink.attachTo(node, node.anchorFor(p, pendingLink.startPoint(), gridSize));
         } else {
             pendingLink.detachTo(snap(p, gridSize));
         }
@@ -677,7 +700,7 @@ public class CanvasView {
                     listener.onElementDoubleClicked(element);
                 }
                 if (element instanceof DiagramNode diagramNode) {
-                    startInlineEdit(diagramNode, shapeIndex);
+                    startInlineEdit(diagramNode, shapeIndex, canvasPoint(e));
                 }
             } else if (!(selectedElements.contains(element) && selectedElements.size() > 1)) {
                 select(element);            // щелчок по одному из группы сохраняет групповое выделение
@@ -761,6 +784,47 @@ public class CanvasView {
         return firstText;
     }
 
+    /** Поле текста под точкой щелчка: при клике по пустому месту поля выбирается именно оно, а не первое. */
+    private int textIndexAtPoint(DiagramNode node, int shapeIndex, Point2D clickPoint) {
+        if (clickPoint != null) {
+            int bestIndex = -1;
+            double bestArea = Double.MAX_VALUE;
+            int textIndex = 0;
+            Point2D nodePos = node.getPosition();
+            for (Shape shape : node.getShape()) {
+                if (shape instanceof TextShape text) {
+                    double w = Math.abs(text.getSize().getX());
+                    double h = Math.abs(text.getSize().getY());
+                    double x = nodePos.getX() + text.getPos().getX();
+                    double y = nodePos.getY() + text.getPos().getY();
+                    double left = x, top = y, right = x + w, bottom = y + h;
+                    if (Math.abs(Math.abs(text.getRotate()) - 90) < 1e-6) {
+                        double cx = x + w / 2, cy = y + h / 2;
+                        left = cx - h / 2;
+                        right = cx + h / 2;
+                        top = cy - w / 2;
+                        bottom = cy + w / 2;
+                    }
+                    if (left < right && top < bottom && clickPoint.getX() >= left - 0.5
+                            && clickPoint.getX() <= right + 0.5 && clickPoint.getY() >= top - 0.5
+                            && clickPoint.getY() <= bottom + 0.5) {
+                        double area = w * h;
+                        if (area < bestArea) {
+                            bestArea = area;
+                            bestIndex = textIndex;
+                        }
+                    }
+                    textIndex++;
+                }
+            }
+            if (bestIndex >= 0) {
+                return bestIndex;
+            }
+        }
+        int byShape = textIndexForShape(node, shapeIndex);
+        return byShape >= 0 ? byShape : 0;
+    }
+
     private TextShape textShapeFor(DiagramNode node, int textIndex) {
         if (textIndex < 0) {
             return null;
@@ -830,6 +894,10 @@ public class CanvasView {
     }
 
     private void startInlineEdit(DiagramNode node, int shapeIndex) {
+        startInlineEdit(node, shapeIndex, null);
+    }
+
+    private void startInlineEdit(DiagramNode node, int shapeIndex, Point2D clickPoint) {
         if (inlineEditor != null) {
             finishInlineEdit();
         }
@@ -837,7 +905,7 @@ public class CanvasView {
         if (texts == null || texts.length == 0) {
             return;
         }
-        int textIndex = textIndexForShape(node, shapeIndex);
+        int textIndex = textIndexAtPoint(node, shapeIndex, clickPoint);
         if (textIndex < 0 || textIndex >= texts.length) {
             textIndex = 0;
         }
@@ -893,7 +961,7 @@ public class CanvasView {
         });
     }
 
-    /** Живое изменение текста: блок сразу подстраивается под надпись, не дожидаясь кнопки «Применить». */
+    /** Живое изменение текста: блок сразу подстраивается под надпись при каждом вводе. */
     private void applyInlineText(String value) {
         if (inlineNode == null || inlineEditor == null || inlineClosing) {
             return;
@@ -1289,6 +1357,7 @@ public class CanvasView {
         Circle handle = new Circle(at.getX(), at.getY(), 6, Color.WHITE);
         handle.setStroke(Color.DODGERBLUE);
         handle.setStrokeWidth(2);
+        handle.setUserData("canvas-marker");
 
         handle.setOnMousePressed(e -> {
             if (e.getButton() != MouseButton.PRIMARY) {
@@ -1308,13 +1377,13 @@ public class CanvasView {
             DiagramNode node = findNodeNear(e.getSceneX(), e.getSceneY(), dc);
             if (from) {
                 if (node != null && node != dc.getToElement()) {
-                    dc.attachFrom(node, node.anchorFor(p, dc.endPoint()));
+                    dc.attachFrom(node, node.anchorFor(p, dc.endPoint(), gridSize));
                 } else {
                     dc.detachFrom(snap(p, gridSize));
                 }
             } else {
                 if (node != null && node != dc.getFromElement()) {
-                    dc.attachTo(node, node.anchorFor(p, dc.startPoint()));
+                    dc.attachTo(node, node.anchorFor(p, dc.startPoint(), gridSize));
                 } else {
                     dc.detachTo(snap(p, gridSize));
                 }
@@ -1339,11 +1408,15 @@ public class CanvasView {
         Circle handle = new Circle(at.getX(), at.getY(), 5, Color.DODGERBLUE);
         handle.setStroke(Color.WHITE);
         handle.setStrokeWidth(1.5);
+        handle.setUserData("canvas-marker");
 
         handle.setOnMouseClicked(e -> {
             boolean remove = (e.getButton() == MouseButton.PRIMARY && e.getClickCount() == 2)
                     || e.getButton() == MouseButton.SECONDARY;
             if (remove && index < dc.getPoints().size()) {
+                if (e.getButton() == MouseButton.SECONDARY) {
+                    suppressContextMenuUntil = System.nanoTime() + 500_000_000L;
+                }
                 ConnectorState before = dc.saveState();
                 dc.removePoint(index);
                 if (listener != null) {
@@ -1355,6 +1428,9 @@ public class CanvasView {
 
         handle.setOnMousePressed(e -> {
             if (e.getButton() != MouseButton.PRIMARY) {
+                if (e.getButton() == MouseButton.SECONDARY) {
+                    suppressContextMenuUntil = System.nanoTime() + 500_000_000L;
+                }
                 e.consume();                // правая кнопка по точке — удаление точки, событие дальше не идёт
                 return;
             }
@@ -1806,6 +1882,7 @@ public class CanvasView {
         Circle handle = new Circle(at.getX(), at.getY(), SELECTION_POLYGON_OFFSET, Color.DODGERBLUE);
         handle.setFill(Color.TRANSPARENT);
         handle.setStroke(Color.DODGERBLUE);
+        handle.setUserData("canvas-marker");
 
         handle.setOnMousePressed(e -> {
             dragStartX = e.getSceneX();

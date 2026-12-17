@@ -14,6 +14,25 @@ public class CommandInvoker {
         redoStack.clear();
     }
 
+    /**
+     * Выполняет команду; если coalesce и верх истории — изменение того же элемента, заменяет его,
+     * сохраняя в истории одно действие на всю серию правок.
+     */
+    public void executeCommand(Command command, boolean coalesce) {
+        if (coalesce && !undoStack.isEmpty()
+                && undoStack.peek() instanceof UpdateElementCommand previous
+                && command instanceof UpdateElementCommand current
+                && previous.sameElement(current)) {
+            undoStack.pop();
+            previous.undo();                 // восстановить исходное состояние серии
+            current.execute();
+            undoStack.push(current);
+            redoStack.clear();
+            return;
+        }
+        executeCommand(command);
+    }
+
     public void undoLast() {
         if (canUndo()) {
             Command command = undoStack.pop();
