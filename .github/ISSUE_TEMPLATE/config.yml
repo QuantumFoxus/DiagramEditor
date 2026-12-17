@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Обсуждения и вопросы
+    url: https://github.com/QuantumFoxus/DiagramEditor/discussions
+    about: Вопросы по использованию редактора и идеи без оформления бага
+  - name: Документация и примеры схем
+    url: https://github.com/QuantumFoxus/DiagramEditor/blob/master/README.md
+    about: Сборка, запуск, импорт, экспорт, упорядочивание и проверка схем
+  - name: Последний релиз
+    url: https://github.com/QuantumFoxus/DiagramEditor/releases/latest
+    about: Скачать актуальную версию для Windows или Linux

@@ -161,6 +161,15 @@ target\image\bin\DiagramEditor.bat --import out_dir --png схемы\*.mmd
 - `runtime/` — настройки среды выполнения и лицензии
 - `pom.xml` — конфигурация Maven
 
+## Обратная связь
+
+- [Сообщить об ошибке](https://github.com/QuantumFoxus/DiagramEditor/issues/new?template=bug_report.yml)
+- [Предложить улучшение](https://github.com/QuantumFoxus/DiagramEditor/issues/new?template=feature_request.yml)
+- [Предложить элемент или нотацию](https://github.com/QuantumFoxus/DiagramEditor/issues/new?template=notation_request.yml)
+- [Обсуждения и вопросы](https://github.com/QuantumFoxus/DiagramEditor/discussions)
+- [Список Issues](https://github.com/QuantumFoxus/DiagramEditor/issues)
+- [Последний релиз](https://github.com/QuantumFoxus/DiagramEditor/releases/latest)
+
 ## Лицензии
 
 MIT License — see the LICENSE file for details.

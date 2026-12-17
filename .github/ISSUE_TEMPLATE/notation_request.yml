@@ -1,0 +1,46 @@
+name: Элемент или нотация
+description: Предложить новый элемент палитры или целую нотацию
+title: "[Notation] "
+labels: ["notation", "enhancement"]
+body:
+  - type: input
+    id: notation
+    attributes:
+      label: Нотация или раздел палитры
+      placeholder: "Например: UML — состояния, BPMN, IDEF3"
+    validations:
+      required: true
+
+  - type: input
+    id: element
+    attributes:
+      label: Название элемента
+      placeholder: "Например: Составное состояние, Шлюз BPMN"
+    validations:
+      required: true
+
+  - type: textarea
+    id: appearance
+    attributes:
+      label: Как выглядит элемент?
+      description: Опишите форму, линии, текст и внутренние детали; приложите эскиз или скриншот
+    validations:
+      required: true
+
+  - type: input
+    id: palette
+    attributes:
+      label: В какую вкладку палитры добавить
+      placeholder: "Например: UML — классы или новая нотация"
+
+  - type: textarea
+    id: connections
+    attributes:
+      label: Правила соединений и поведения
+      description: Какие связи используются, есть ли особые точки крепления, подписи или ограничения?
+
+  - type: input
+    id: reference
+    attributes:
+      label: Ссылка на стандарт или пример
+      placeholder: "Ссылка на описание нотации, пример схемы или скриншот"

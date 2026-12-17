@@ -1,0 +1,63 @@
+name: Ошибка
+description: Что-то работает не так, как ожидалось
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо за сообщение об ошибке! Проверьте, нет ли уже похожего Issue, и приложите файл схемы `.dia`, если это возможно.
+
+  - type: input
+    id: version
+    attributes:
+      label: Версия сборки
+      placeholder: "Windows installer 1.0.0 / Linux 1.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Операционная система
+      options:
+        - Windows 10/11
+        - Linux (X11)
+        - Linux (Wayland)
+        - Другое
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      placeholder: |
+        1. Открыть схему ...
+        2. Нажать ...
+        3. Ожидалось ..., получилось ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое и фактическое поведение
+      placeholder: "Ожидалось ..., но ..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Файлы и скриншоты
+      description: Приложите .dia, PNG или скриншот (перетащите файлы в поле)
+      placeholder: "Схема .dia, скриншот, текст ошибки из терминала"
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Проверки
+      options:
+        - label: Я проверил(а), что Issue не дублирует существующие
+          required: true
