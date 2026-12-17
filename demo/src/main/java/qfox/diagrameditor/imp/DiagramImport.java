@@ -54,8 +54,9 @@ public final class DiagramImport {
         Format format = detect(text);
         // надписи измеряются шрифтом той схемы, которая импортируется
         Font saved = TextShape.getDefaultFont();
-        TextShape.setDefaultFont(Font.font(format == Format.MODEL ? RecordModelImport.family() : "Arial",
-                format == Format.MODEL ? RecordModelImport.fontSize() : 12));
+        double fontSize = format == Format.MODEL ? RecordModelImport.fontSize()
+                : format == Format.DRAWIO ? DrawioImport.fontSize(text) : 12;
+        TextShape.setDefaultFont(Font.font(format == Format.MODEL ? RecordModelImport.family() : "Arial", fontSize));
         try {
             ImportModel model = switch (format) {
                 case DRAWIO -> DrawioImport.parse(text, name);

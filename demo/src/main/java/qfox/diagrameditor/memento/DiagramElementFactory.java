@@ -35,6 +35,9 @@ public class DiagramElementFactory {
             }
         }
         connector.setTexts(data.texts);
+        if (data.orthogonal != null) {
+            connector.setOrthogonal(data.orthogonal);
+        }
         return connector;
     }
 }

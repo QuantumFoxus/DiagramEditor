@@ -1,8 +1,10 @@
 package qfox.diagrameditor.imp;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -142,8 +144,12 @@ final class LayeredLayout {
             c.members.add(i);
             group[i] = clusters.size() - 1;
         }
-        // связи между группами целиком сдвигают группу-приёмник ниже самой высокой группы-источника
-        if (groupEdges != null && !groupEdges.isEmpty() && !clusters.isEmpty()) {
+        // связи между группами целиком сдвигают группу-приёмник ниже самой высокой группы-источника;
+        // если группы связаны по кругу (дорожки деятельности, где действия возвращаются в прежнюю
+        // группу), сдвигать их нельзя: сдвиги копились бы и раздували схему, поэтому рамки просто
+        // охватывают свои слои
+        if (groupEdges != null && !groupEdges.isEmpty() && !clusters.isEmpty()
+                && !cyclicGroups(groupEdges, clusters.size())) {
             int k = clusters.size();
             int[] low = new int[k], high = new int[k];
             for (int c = 0; c < k; c++) {
@@ -369,6 +375,35 @@ final class LayeredLayout {
             link.points.replaceAll(p -> new Point2D(Math.round((p.getX() + dx) * 2) / 2.0, Math.round((p.getY() + dy) * 2) / 2.0));
         }
         return frames;
+    }
+
+    /** Есть ли цикл в графе связей между группами (номера групп — вершины). */
+    private static boolean cyclicGroups(List<int[]> groupEdges, int k) {
+        int[] indeg = new int[k];
+        boolean[][] edge = new boolean[k][k];
+        for (int[] ge : groupEdges) {
+            if (ge[0] >= 0 && ge[1] >= 0 && ge[0] < k && ge[1] < k && ge[0] != ge[1] && !edge[ge[0]][ge[1]]) {
+                edge[ge[0]][ge[1]] = true;
+                indeg[ge[1]]++;
+            }
+        }
+        Deque<Integer> queue = new ArrayDeque<>();
+        for (int c = 0; c < k; c++) {
+            if (indeg[c] == 0) {
+                queue.add(c);
+            }
+        }
+        int seen = 0;
+        while (!queue.isEmpty()) {
+            int c = queue.poll();
+            seen++;
+            for (int d = 0; d < k; d++) {
+                if (edge[c][d] && --indeg[d] == 0) {
+                    queue.add(d);
+                }
+            }
+        }
+        return seen < k;
     }
 
     // ------------------------------------------------------------------ слои и порядок

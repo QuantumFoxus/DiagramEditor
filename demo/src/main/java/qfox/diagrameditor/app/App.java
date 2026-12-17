@@ -2,17 +2,17 @@ package qfox.diagrameditor.app;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import javafx.animation.PauseTransition;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
-import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
 import javafx.util.Duration;
-
 import qfox.diagrameditor.check.DiagramCheck;
 import qfox.diagrameditor.check.Issue;
 import qfox.diagrameditor.memento.HistoryManager;
@@ -60,7 +60,10 @@ public class App extends Application {
         return new FXMLLoader(App.class.getResource("/qfox/diagrameditor/" + fxml + ".fxml"));
     }
 
-    /** Открывает диаграмму и записывает её в PNG без участия пользователя (например, для вставки в документ). */
+    /**
+     * Открывает диаграмму и записывает её в PNG без участия пользователя
+     * (например, для вставки в документ).
+     */
     private void exportAndExit(MainController controller, List<String> params) {
         File source = new File(params.get(1));
         File target = new File(params.get(2));
@@ -81,8 +84,9 @@ public class App extends Application {
     }
 
     /**
-     * Импортирует схемы draw.io, моделей записки и Mermaid в файлы редактора; с ключом --png рядом
-     * кладутся и изображения. Ошибки отдельных файлов не останавливают остальные.
+     * Импортирует схемы draw.io, моделей записки и Mermaid в файлы редактора; с
+     * ключом --png рядом кладутся и изображения. Ошибки отдельных файлов не
+     * останавливают остальные.
      */
     private void importAndExit(MainController controller, List<String> params) {
         File directory = new File(params.get(1));
@@ -93,6 +97,7 @@ public class App extends Application {
         pause.setOnFinished(e -> {
             HistoryManager history = new HistoryManager();
             int failed = 0, done = 0;
+            Set<String> used = new HashSet<>();
             for (String name : params.subList(2, params.size())) {
                 if (name.equals("--png")) {
                     continue;
@@ -100,11 +105,18 @@ public class App extends Application {
                 File source = new File(name);
                 String base = source.getName().replaceAll("(?i)\\.[^.]*$", "");
                 File target = new File(directory, base + ".dia");
+                int suffix = 2;
+                while (used.contains(target.getName().toLowerCase())) {
+                    target = new File(directory, base + "_" + suffix + ".dia");
+                    suffix++;
+                }
+                used.add(target.getName().toLowerCase());
+                String outBase = target.getName().substring(0, target.getName().length() - 4);
                 try {
                     Memento memento = controller.importFile(source);
                     history.saveToFile(memento, target);
                     if (images) {
-                        controller.exportPng(new File(directory, base + ".png"), 2);
+                        controller.exportPng(new File(directory, outBase + ".png"), 2);
                     }
                     done++;
                     System.out.println("Импортировано: " + source.getName() + " -> " + target.getName());
@@ -113,7 +125,8 @@ public class App extends Application {
                     System.out.println("ОШИБКА " + source.getName() + ": " + ex);
                     ex.printStackTrace(System.out);
                 }
-            }            System.out.println("Импорт завершён: файлов " + done + ", ошибок " + failed);
+            }
+            System.out.println("Импорт завершён: файлов " + done + ", ошибок " + failed);
             Platform.exit();
         });
         pause.play();
@@ -123,7 +136,10 @@ public class App extends Application {
         launch(args);
     }
 
-    /** Проверяет файлы диаграмм по критериям К1–К9 и печатает отчёт; код возврата 1, если есть ошибки. */
+    /**
+     * Проверяет файлы диаграмм по критериям К1–К9 и печатает отчёт; код
+     * возврата 1, если есть ошибки.
+     */
     private void checkAndExit(MainController controller, List<String> params) {
         PauseTransition pause = new PauseTransition(Duration.millis(400));
         pause.setOnFinished(e -> {
@@ -149,8 +165,9 @@ public class App extends Application {
     }
 
     /**
-     * Упорядочивает диаграмму (как кнопка «Упорядочить»), сохраняет результат в .dia и, если задан рисунок,
-     * экспортирует PNG; затем печатает находки проверки после упорядочивания.
+     * Упорядочивает диаграмму (как кнопка «Упорядочить»), сохраняет результат в
+     * .dia и, если задан рисунок, экспортирует PNG; затем печатает находки
+     * проверки после упорядочивания.
      */
     private void arrangeAndExit(MainController controller, List<String> params) {
         File source = new File(params.get(1));

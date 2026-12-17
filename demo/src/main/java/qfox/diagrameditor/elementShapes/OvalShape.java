@@ -51,9 +51,9 @@ public class OvalShape implements Shape {
         double centerY = globalPos.getY() + pos.getY() + size.getY() / 2.0;
 
         Ellipse node = new Ellipse(centerX, centerY, size.getX() / 2.0, size.getY() / 2.0);
-        node.setStroke(Color.BLACK);
+        node.setStroke(CanvasPalette.ink());
         node.setStrokeWidth(strokeWidth);
-        node.setFill(Color.WHITE);
+        node.setFill(CanvasPalette.surface());
         return node;
     }
 

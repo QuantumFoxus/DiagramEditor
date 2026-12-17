@@ -2,6 +2,7 @@ package qfox.diagrameditor.command;
 
 import qfox.diagrameditor.elements.DiagramElement;
 import qfox.diagrameditor.elements.DiagramNode;
+import qfox.diagrameditor.imp.NodeFit;
 
 import javafx.geometry.Point2D;
 
@@ -33,6 +34,11 @@ public class UpdateElementCommand implements Command {
         this.newItalic = newItalic;
     }
 
+    /** Относится ли команда к тому же элементу (для объединения живой правки из панели параметров). */
+    boolean sameElement(UpdateElementCommand other) {
+        return other != null && other.element == element;
+    }
+
     @Override
     public void execute() {
         oldPos = element.getPosition();
@@ -51,6 +57,14 @@ public class UpdateElementCommand implements Command {
             oldBold = node.isBold();
             oldItalic = node.isItalic();
             node.setTextStyle(newBold != null ? newBold : oldBold, newItalic != null ? newItalic : oldItalic);
+        }
+        // текст не должен выходить за рамки блока: растягиваем блок, но не уменьшаем его самовольно
+        if (element instanceof DiagramNode node
+                && (newSize != null || newTexts != null || newBold != null || newItalic != null)) {
+            Point2D fitted = NodeFit.fitSize(node, node.getSize());
+            if (fitted.getX() != node.getSize().getX() || fitted.getY() != node.getSize().getY()) {
+                node.setSize(fitted);
+            }
         }
     }
 

@@ -32,7 +32,13 @@ public class ArrangeCommand implements Command {
             return;
         }
         before = diagram.createMemento();
-        DiagramArrange.arrange(diagram, grid);
+        try {
+            DiagramArrange.arrange(diagram, grid);
+        } catch (RuntimeException | Error ex) {
+            diagram.restore(before);        // при сбое схема остаётся в исходном виде
+            after = null;
+            throw ex;
+        }
         after = diagram.createMemento();
     }
 

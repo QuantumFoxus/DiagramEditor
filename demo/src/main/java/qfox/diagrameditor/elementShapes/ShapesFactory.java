@@ -2,6 +2,8 @@ package qfox.diagrameditor.elementShapes;
 
 import java.util.Arrays;
 
+import javafx.scene.paint.Color;
+
 public class ShapesFactory {
 
     /** Общие блоки и линии; обозначения нотаций (IDEF0, DFD, IDEF3, UML, ERD) добавляет NotationShapes. */
@@ -89,6 +91,13 @@ public class ShapesFactory {
         return NotationShapes.textNames(type);
     }
 
+    /** Прозрачная область габарита для реакции на мышь без белого фона. */
+    private static RectangleShape transparentRect(double w, double h) {
+        RectangleShape rect = new RectangleShape(new EditablePoint2D(), new EditablePoint2D(w, h), false);
+        rect.setFill(Color.TRANSPARENT);
+        return rect;
+    }
+
     public static Shape[] createShapeGroupByName(String name) {
 
         //===================== BLOCKS =====================
@@ -99,7 +108,6 @@ public class ShapesFactory {
                 new LineShape(new EditablePoint2D(0, 20, true, false), new EditablePoint2D(100, 0, true, false), false, true),
                 new TextShape(new EditablePoint2D(0, 20), new EditablePoint2D(100, 80), "text")
             };
-            System.out.println("Process shape created");
             return shape;
         }
 
@@ -108,95 +116,86 @@ public class ShapesFactory {
                 new RectangleShape(new EditablePoint2D(), new EditablePoint2D(100, 100)),
                 new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 100), "text")
             };
-            System.out.println("Box shape created");
             return shape;
         }
 
         if (name.equals(BLOCK_TYPE[2])) { // Condition
             Shape[] shape = {
-                new RectangleShape(new EditablePoint2D(), new EditablePoint2D(100, 100), false),
+                transparentRect(100, 100),
                 new DiamondShape(new EditablePoint2D(0, 0, false, false), new EditablePoint2D(100, 100)),
                 new TextShape(new EditablePoint2D(0, 0, false, false), new EditablePoint2D(100, 100), "text")
             };
-            System.out.println("Condition shape created");
             return shape;
         }
 
         if (name.equals(BLOCK_TYPE[3])) { // Start / End
             Shape[] shape = {
-                new RectangleShape(new EditablePoint2D(), new EditablePoint2D(200, 100), false),
+                transparentRect(200, 100),
                 new OvalShape(new EditablePoint2D(0, 0, false, false), new EditablePoint2D(200, 100)),
                 new TextShape(new EditablePoint2D(0, 0, false, false), new EditablePoint2D(200, 100), "text")
             };
-            System.out.println("Start / End shape created");
             return shape;
         }
 
         if (name.equals(BLOCK_TYPE[4])) { // Input / Output
             Shape[] shape = {
-                new RectangleShape(new EditablePoint2D(), new EditablePoint2D(200, 100), false),
+                transparentRect(200, 100),
                 new LineShape(new EditablePoint2D(20, 0), new EditablePoint2D(180, 0), false, true),
                 new LineShape(new EditablePoint2D(200, 0), new EditablePoint2D(-20, 100), false, true),
                 new LineShape(new EditablePoint2D(180, 100), new EditablePoint2D(-180, 0), false, true),
                 new LineShape(new EditablePoint2D(0, 100), new EditablePoint2D(20, -100), false, true),
                 new TextShape(new EditablePoint2D(0, 0, false, false), new EditablePoint2D(200, 100), "text")
             };
-            System.out.println("Input / Output shape created");
             return shape;
         }
 
         if (name.equals(BLOCK_TYPE[5])) { // UML Class 1 field
             Shape[] shape = {
                 new RectangleShape(new EditablePoint2D(), new EditablePoint2D(100, 100)),
-                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 20, true, false), "class"),
-                new LineShape(new EditablePoint2D(0, 20, false, false), new EditablePoint2D(100, 0, true, false), false, true),
-                new TextShape(new EditablePoint2D(0, 20, false, false), new EditablePoint2D(100, 80), "-\n-\n-", true)
+                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 20), "class"),
+                new LineShape(new EditablePoint2D(0, 20), new EditablePoint2D(100, 0), false, true),
+                new TextShape(new EditablePoint2D(0, 20), new EditablePoint2D(100, 80), "-\n-\n-", true)
             };
-            System.out.println("UML Class 1 field shape created");
             return shape;
         }
         if (name.equals(BLOCK_TYPE[6])) { // UML Class 2 fields
             Shape[] shape = {
                 new RectangleShape(new EditablePoint2D(), new EditablePoint2D(100, 100)),
-                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 20, true, false), "class"),
-                new LineShape(new EditablePoint2D(0, 20, false, false), new EditablePoint2D(100, 0, true, false), false, true),
-                new TextShape(new EditablePoint2D(0, 20, false, false), new EditablePoint2D(100, 40), "-\n-\n-", true),
-                new LineShape(new EditablePoint2D(0, 60, false, true), new EditablePoint2D(100, 0, true, true), false, true),
-                new TextShape(new EditablePoint2D(0, 60, false, true), new EditablePoint2D(100, 40), "+\n+\n+", true)
+                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 20), "class"),
+                new LineShape(new EditablePoint2D(0, 20), new EditablePoint2D(100, 0), false, true),
+                new TextShape(new EditablePoint2D(0, 20), new EditablePoint2D(100, 40), "-\n-\n-", true),
+                new LineShape(new EditablePoint2D(0, 60), new EditablePoint2D(100, 0), false, true),
+                new TextShape(new EditablePoint2D(0, 60), new EditablePoint2D(100, 40), "+\n+\n+", true)
             };
-            System.out.println("UML Class 2 fields shape created");
             return shape;
         }
         if (name.equals(BLOCK_TYPE[7])) { // UML Abstract class
             Shape[] shape = {
                 new RectangleShape(new EditablePoint2D(), new EditablePoint2D(100, 120)),
-                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 40, true, false), "<<abstract>>\nclass"),
-                new LineShape(new EditablePoint2D(0, 40, false, false), new EditablePoint2D(100, 0, true, false), false, true),
-                new TextShape(new EditablePoint2D(0, 40, false, false), new EditablePoint2D(100, 40), "-\n-\n-", true),
-                new LineShape(new EditablePoint2D(0, 80, false, true), new EditablePoint2D(100, 0, true, true), false, true),
-                new TextShape(new EditablePoint2D(0, 80, false, true), new EditablePoint2D(100, 40), "+\n+\n+", true)
+                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 40), "<<abstract>>\nclass"),
+                new LineShape(new EditablePoint2D(0, 40), new EditablePoint2D(100, 0), false, true),
+                new TextShape(new EditablePoint2D(0, 40), new EditablePoint2D(100, 40), "-\n-\n-", true),
+                new LineShape(new EditablePoint2D(0, 80), new EditablePoint2D(100, 0), false, true),
+                new TextShape(new EditablePoint2D(0, 80), new EditablePoint2D(100, 40), "+\n+\n+", true)
             };
-            System.out.println("UML Abstract class shape created");
             return shape;
         }
         if (name.equals(BLOCK_TYPE[8])) { // UML Interface
             Shape[] shape = {
                 new RectangleShape(new EditablePoint2D(), new EditablePoint2D(100, 120)),
-                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 40, true, false), "<<interface>>\ninterface"),
-                new LineShape(new EditablePoint2D(0, 40, false, false), new EditablePoint2D(100, 0, true, false), false, true),
-                new TextShape(new EditablePoint2D(0, 40, false, false), new EditablePoint2D(100, 80), "+\n+\n+", true)
+                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 40), "<<interface>>\ninterface"),
+                new LineShape(new EditablePoint2D(0, 40), new EditablePoint2D(100, 0), false, true),
+                new TextShape(new EditablePoint2D(0, 40), new EditablePoint2D(100, 80), "+\n+\n+", true)
             };
-            System.out.println("UML Interface shape created");
             return shape;
         }
         if (name.equals(BLOCK_TYPE[9])) { // UML Enumeration
             Shape[] shape = {
                 new RectangleShape(new EditablePoint2D(), new EditablePoint2D(100, 120)),
-                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 40, true, false), "<<enumeration>>\nenum"),
-                new LineShape(new EditablePoint2D(0, 40, true, false), new EditablePoint2D(100, 0, true, false), false, true),
+                new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 40), "<<enumeration>>\nenum"),
+                new LineShape(new EditablePoint2D(0, 40), new EditablePoint2D(100, 0), true, false),
                 new TextShape(new EditablePoint2D(0, 40), new EditablePoint2D(100, 80), "", true)
             };
-            System.out.println("UML Enumeration shape created");
             return shape;
         }
 
@@ -213,7 +212,6 @@ public class ShapesFactory {
                 new LineShape(p1, size),
                 new TextShape(pText1, pText2, "text")
             };
-            System.out.println("Line shape created");
             return shape;
         }
         if (name.equals(LINE_TYPE[1])) { // Arrow
@@ -228,7 +226,6 @@ public class ShapesFactory {
                 new ArrowShape(p1, size),
                 new TextShape(pText1, pText2, "text")
             };
-            System.out.println("Arrow shape created");
             return shape;
         }
         if (name.equals(LINE_TYPE[2])) { // UML Direct Association
@@ -243,7 +240,6 @@ public class ShapesFactory {
                 new ArrowShape(p1, size, false, false, ArrowShape.HEAD_TYPES.TICK),
                 new TextShape(pText1, pText2, "text")
             };
-            System.out.println("UML Direct Association shape created");
             return shape;
         }
         if (name.equals(LINE_TYPE[3])) { // UML Aggregation
@@ -258,7 +254,6 @@ public class ShapesFactory {
                 new ArrowShape(p1, size, false, false, ArrowShape.HEAD_TYPES.DIAMOND_EMPTY),
                 new TextShape(pText1, pText2, "text")
             };
-            System.out.println("UML Aggregation shape created");
             return shape;
         }
         if (name.equals(LINE_TYPE[4])) { // UML Composition
@@ -273,7 +268,6 @@ public class ShapesFactory {
                 new ArrowShape(p1, size, false, false, ArrowShape.HEAD_TYPES.DIAMOND),
                 new TextShape(pText1, pText2, "text")
             };
-            System.out.println("UML Composition shape created");
             return shape;
         }
         if (name.equals(LINE_TYPE[5])) { // UML Generalization
@@ -288,7 +282,6 @@ public class ShapesFactory {
                 new ArrowShape(p1, size, false, false, ArrowShape.HEAD_TYPES.EMPTY),
                 new TextShape(pText1, pText2, "text")
             };
-            System.out.println("UML Generalization shape created");
             return shape;
         }
         if (name.equals(LINE_TYPE[6])) { // UML Realization
@@ -303,7 +296,6 @@ public class ShapesFactory {
                 new ArrowShape(p1, size, true, false, ArrowShape.HEAD_TYPES.EMPTY),
                 new TextShape(pText1, pText2, "text")
             };
-            System.out.println("UML Realization shape created");
             return shape;
         }
         if (name.equals(LINE_TYPE[7])) { // UML Dependency
@@ -318,7 +310,6 @@ public class ShapesFactory {
                 new ArrowShape(p1, size, true, false, ArrowShape.HEAD_TYPES.TICK),
                 new TextShape(pText1, pText2, "text")
             };
-            System.out.println("UML Dependency shape created");
             return shape;
         }
 
@@ -334,7 +325,6 @@ public class ShapesFactory {
                 new LineShape(p1, size, true, false),
                 new TextShape(pText1, pText2, "text")
             };
-            System.out.println("Dashed Line shape created");
             return shape;
         }
 
@@ -343,7 +333,6 @@ public class ShapesFactory {
             Shape[] shape = {
                 new TextShape(new EditablePoint2D(0, 0), new EditablePoint2D(100, 20), "text")
             };
-            System.out.println("Text shape created");
             return shape;
         }
 

@@ -21,9 +21,53 @@ public final class NodeFit {
     /** Строка длиннее переносится по словам, а не растягивает фигуру дальше. */
     static final double MAX_TEXT_WIDTH = 360;
 
+    /** Нижняя граница размера: половина исходной фигуры, но не меньше 16 px и не больше её самой. */
+    private static final double MIN_SCALE = 0.5;
+    private static final double MIN_SIDE = 16;
+
     private static final int PASSES = 8;
 
     private NodeFit() {
+    }
+
+    /** Наименьший размер, при котором фигура ещё не ломается: её части не выходят за габарит. */
+    public static Point2D minimumSize(DiagramNode node) {
+        Point2D base = node.getBaseSize();
+        return new Point2D(minSide(base.getX()), minSide(base.getY()));
+    }
+
+    private static double minSide(double base) {
+        if (!(base > 0) || !Double.isFinite(base)) {
+            return MIN_SIDE;
+        }
+        return Math.min(base, Math.max(MIN_SIDE, base * MIN_SCALE));
+    }
+
+    /**
+     * Размер блока под желаемые границы: не меньше минимального и не меньше нужного для всех надписей.
+     * Учитывает начертание текста; если текст не помещается, блок растягивается вместо выхода текста за рамки.
+     */
+    public static Point2D fitSize(DiagramNode node, Point2D desired) {
+        Point2D min = minimumSize(node);
+        double w = Math.max(min.getX(), desired == null ? node.getSize().getX() : desired.getX());
+        double h = Math.max(min.getY(), desired == null ? node.getSize().getY() : desired.getY());
+        if (!Double.isFinite(w) || w <= 0) {
+            w = min.getX();
+        }
+        if (!Double.isFinite(h) || h <= 0) {
+            h = min.getY();
+        }
+        if (!TextMetrics.ready()) {
+            return new Point2D(w, h);
+        }
+        DiagramNode probe = new DiagramNode(node.getType(), new Point2D(0, 0));
+        probe.setTexts(node.getTexts());
+        if (node.isBold() || node.isItalic()) {
+            probe.setTextStyle(node.isBold(), node.isItalic());
+        }
+        probe.setSize(new Point2D(w, h));
+        Point2D fitted = fit(probe, false);
+        return new Point2D(Math.max(w, fitted.getX()), Math.max(h, fitted.getY()));
     }
 
     /** Размер фигуры с заданными надписями: не меньше минимального (0 — брать исходный размер фигуры). */

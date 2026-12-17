@@ -4,6 +4,7 @@ module qfox.DiagramEditor {
     requires javafx.swing;
     requires com.google.gson;
     requires java.desktop;
+    requires java.prefs;
     requires java.xml;
     exports qfox.diagrameditor.app;
     opens qfox.diagrameditor.app to javafx.fxml;

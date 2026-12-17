@@ -7,6 +7,7 @@ import java.util.List;
 
 import qfox.diagrameditor.elementShapes.ConnectorShape;
 import qfox.diagrameditor.elementShapes.LinkTextShape;
+import qfox.diagrameditor.elementShapes.NotationShapes;
 import qfox.diagrameditor.elementShapes.Shape;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
 
@@ -46,6 +47,7 @@ public class DiagramConnector implements DiagramElement {
     private Point2D[] labelOffsets = {new Point2D(0, 0), new Point2D(0, 0), new Point2D(0, 0)};
     private Shape[] shape;
     private List<Point2D> route;                 // вычисленная ломаная (кэш)
+    private Boolean orthogonalOverride;           // null — как у типа связи; true/false — выбрано в параметрах
 
     public DiagramConnector(String type, Point2D from, Point2D to) {
         this.type = type;
@@ -215,7 +217,7 @@ public class DiagramConnector implements DiagramElement {
             Point2D a = pts.get(i - 1), b = pts.get(i);
             Point2D d = b.subtract(a);
             double len2 = d.getX() * d.getX() + d.getY() * d.getY();
-            double k = len2 < 1e-9 ? 0 : Math.max(0, Math.min(1, point.subtract(a).dotProduct(d) / len2));
+            double k = len2 < 1e-12 ? 0 : Math.max(0, Math.min(1, point.subtract(a).dotProduct(d) / len2));
             Point2D candidate = a.add(d.multiply(k));
             double dist = candidate.distance(point);
             if (dist < bestDistance) {
@@ -225,11 +227,15 @@ public class DiagramConnector implements DiagramElement {
             }
             travelled += Math.sqrt(len2);
         }
-        // точка встаёт после всех промежуточных точек, которые лежат на линии раньше неё
+        // Промежуточные точки нумеруются строго по порядку пути вдоль линии.
+        // Проекция каждой точки ищется только начиная с места предыдущей: даже если
+        // ортогональная прокладка слегка сдвинула точку с ломаной, порядок не ломается.
         int index = 0;
+        double previousArc = 0;
         for (Point2D waypoint : points) {
-            Double position = positionOnRoute(pts, waypoint);
-            if (position != null && position <= at + EPS) {
+            double position = routeArcAtOrAfter(pts, waypoint, previousArc);
+            previousArc = position;
+            if (position <= at + EPS) {
                 index++;
             }
         }
@@ -238,22 +244,35 @@ public class DiagramConnector implements DiagramElement {
         return index;
     }
 
-    /** Пройденный по ломаной путь до точки; null — ломаная через неё не проходит. */
-    private static Double positionOnRoute(List<Point2D> pts, Point2D point) {
+    /** Ближайшая к точке позиция на ломаной, не раньше minArc (в единицах пройденного пути). */
+    private static double routeArcAtOrAfter(List<Point2D> pts, Point2D point, double minArc) {
+        double bestDistance = Double.MAX_VALUE;
+        double bestArc = minArc;
         double travelled = 0;
         for (int i = 1; i < pts.size(); i++) {
             Point2D a = pts.get(i - 1), b = pts.get(i);
             Point2D d = b.subtract(a);
             double len2 = d.getX() * d.getX() + d.getY() * d.getY();
-            if (len2 > 1e-9) {
-                double k = Math.max(0, Math.min(1, point.subtract(a).dotProduct(d) / len2));
-                if (a.add(d.multiply(k)).distance(point) < EPS) {
-                    return travelled + Math.sqrt(len2) * k;
-                }
+            if (len2 <= 1e-12) {
+                continue;
             }
-            travelled += Math.sqrt(len2);
+            double len = Math.sqrt(len2);
+            double segStart = travelled, segEnd = travelled + len;
+            travelled = segEnd;
+            if (segEnd < minArc - EPS) {
+                continue;
+            }
+            double k = Math.max(0, Math.min(1, point.subtract(a).dotProduct(d) / len2));
+            double arc = Math.max(minArc, Math.min(segEnd, segStart + len * k));
+            double kk = (arc - segStart) / len;
+            Point2D candidate = a.add(d.multiply(kk));
+            double distance = candidate.distance(point);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestArc = arc;
+            }
         }
-        return null;
+        return bestArc;
     }
 
     public void setPoint(int index, Point2D point) {
@@ -315,7 +334,23 @@ public class DiagramConnector implements DiagramElement {
     // ------------------------------------------------------------------ прокладка
 
     public boolean isOrthogonal() {
-        return ShapesFactory.isOrthogonal(type);
+        return orthogonalOverride != null ? orthogonalOverride : ShapesFactory.isOrthogonal(type);
+    }
+
+    /** Явное переключение ортогональности (null — вернуть поведение типа связи). */
+    public void setOrthogonalOverride(Boolean orthogonal) {
+        this.orthogonalOverride = orthogonal;
+        invalidate();
+    }
+
+    /** Сделать связь прямой (orthogonal=false) или ортогональной (true). */
+    public void setOrthogonal(boolean orthogonal) {
+        setOrthogonalOverride(orthogonal);
+    }
+
+    /** Сохранённое переопределение ортогональности; null — как у типа связи. */
+    public Boolean getOrthogonalOverride() {
+        return orthogonalOverride;
     }
 
     /** Вся ломаная от начала к концу, включая автоматические углы. */
@@ -342,8 +377,12 @@ public class DiagramConnector implements DiagramElement {
 
     /** Ось стороны узла: true — горизонталь (сторона E или W), false — вертикаль; null — конец свободен. */
     private static Boolean sideAxis(DiagramElement element, Point2D anchor) {
-        if (!(element instanceof DiagramNode) || anchor == null) {
+        if (!(element instanceof DiagramNode node) || anchor == null) {
             return null;
+        }
+        if (ShapesFactory.outlineOf(node.getType()) == NotationShapes.Outline.DIAMOND) {
+            // у ромба левая и правая вершины — горизонтальные стороны, точки верхних и нижних граней — вертикальные
+            return Math.abs(anchor.getY() - 0.5) < 1e-6;
         }
         return Math.abs(anchor.getX() - 0.5) >= Math.abs(anchor.getY() - 0.5);
     }
@@ -403,6 +442,7 @@ public class DiagramConnector implements DiagramElement {
         if (n < 2) {
             return base;
         }
+        snapBase(base);
         ArrayList<Port> ports = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             if (i == 0 || i == n - 1) {
@@ -422,6 +462,40 @@ public class DiagramConnector implements DiagramElement {
         return clean(out);
     }
 
+    /** Почти совпадающие координаты опорных точек (ближе SNAP) считаются одной линией — без мелких уступов. */
+    private static final double SNAP = 8;
+
+    /** Выравнивает координаты промежуточных точек по ближайшей координате соседних опорных точек. */
+    private static void snapBase(ArrayList<Point2D> base) {
+        int n = base.size();
+        if (n < 3) {
+            return;
+        }
+        for (int i = 1; i < n - 1; i++) {
+            Point2D p = base.get(i);
+            double x = p.getX(), y = p.getY(), sx = x, sy = y;
+            double bestX = SNAP, bestY = SNAP;
+            for (int j = 0; j < n; j++) {
+                if (j == i) {
+                    continue;
+                }
+                Point2D q = base.get(j);
+                double ddx = Math.abs(q.getX() - x), ddy = Math.abs(q.getY() - y);
+                if (ddx < bestX) {
+                    bestX = ddx;
+                    sx = q.getX();
+                }
+                if (ddy < bestY) {
+                    bestY = ddy;
+                    sy = q.getY();
+                }
+            }
+            if (sx != x || sy != y) {
+                base.set(i, new Point2D(sx, sy));
+            }
+        }
+    }
+
     /** Конец на стороне узла: ось стороны, направление (из узла — для начала, в узел — для конца) и габарит узла. */
     private static Port port(DiagramElement element, Point2D anchor, boolean start) {
         Boolean axis = sideAxis(element, anchor);
@@ -434,8 +508,8 @@ public class DiagramConnector implements DiagramElement {
         double alongTo = along + coord(size, alongX), acrossTo = across + coord(size, !alongX);
         double dir = outward(anchor, alongX);
         Box box = alongX
-                ? new Box(along - MARGIN, alongTo + MARGIN, across - MARGIN, acrossTo + MARGIN)
-                : new Box(across - MARGIN, acrossTo + MARGIN, along - MARGIN, alongTo + MARGIN);
+                ? new Box(along, alongTo, across, acrossTo)
+                : new Box(across, acrossTo, along, alongTo);
         return new Port(axis, start ? dir : -dir, box);
     }
 
@@ -471,10 +545,19 @@ public class DiagramConnector implements DiagramElement {
     /** Перегон вдоль одной оси: прямая, ступенька из двух углов или объезд, если направления концов не дают пройти прямо. */
     private static void sameAxisLeg(List<Point2D> out, double p, double q, Double u, Box start,
                                     double r, double s, Double v, Box end, boolean alongX) {
-        if (Math.abs(s - q) < EPS) {
-            // точки на одной прямой: прямая годится, только если оба направления совпадают с ней
+        if (Math.abs(r - p) < EPS) {
+            return;                         // вдоль оси перегона нет: линия сразу идёт к точке поперёк
+        }
+        if (Math.abs(s - q) < SNAP) {
+            // почти на одной прямой: прямая годится, если оба направления совпадают с ней;
+            // остаточный поперечный сдвиг меньше SNAP делается ступенькой у самого конца
             int forward = r > p ? 1 : -1;
             if ((u == null || u == forward) && (v == null || v == forward)) {
+                if (Math.abs(s - q) >= EPS) {
+                    double m = (p + r) / 2;
+                    addCorner(out, m, q, alongX);
+                    addCorner(out, m, s, alongX);
+                }
                 return;
             }
             double ud = u != null ? u : (v != null ? -v : 1), vd = v != null ? v : -ud;
@@ -486,18 +569,20 @@ public class DiagramConnector implements DiagramElement {
             return;
         }
         double lower = Double.NEGATIVE_INFINITY, upper = Double.POSITIVE_INFINITY;
+        // отступ от концов не больше половины перегона: иначе короткий перегон не уложить без петли
+        double mrg = Math.min(MARGIN, Math.abs(r - p) / 2);
         if (u != null) {
             if (u > 0) {
-                lower = p + MARGIN;
+                lower = p + mrg;
             } else {
-                upper = p - MARGIN;
+                upper = p - mrg;
             }
         }
         if (v != null) {
             if (v > 0) {
-                upper = Math.min(upper, r - MARGIN);
+                upper = Math.min(upper, r - mrg);
             } else {
-                lower = Math.max(lower, r + MARGIN);
+                lower = Math.max(lower, r + mrg);
             }
         }
         if (lower <= upper) {
@@ -527,7 +612,7 @@ public class DiagramConnector implements DiagramElement {
             boolean alongside = lo < box.alongMax(alongX) - EPS && box.alongMin(alongX) + EPS < hi;
             if (alongside && box.holdsAcross(across, alongX)) {
                 double min = box.acrossMin(alongX), max = box.acrossMax(alongX);
-                across = across > (min + max) / 2 ? max : min;
+                across = across > (min + max) / 2 ? max + MARGIN : min - MARGIN;
             }
         }
         return across;
@@ -540,23 +625,28 @@ public class DiagramConnector implements DiagramElement {
     private static void crossAxisLeg(List<Point2D> out, double p, double q, Double u, Box start,
                                      double r, double s, Double v, Box end, boolean alongX) {
         boolean exitOk = u == null || u * (r - p) > EPS;
-        boolean entryOk = v == null || v * (s - q) > EPS;
-        // простой угол (r, q) не должен лежать внутри узла начала или конца
-        boolean cornerInStart = start != null && start.holdsAlong(r, alongX);
-        boolean cornerInEnd = end != null && end.holdsAlong(r, alongX) && end.holdsAcross(q, alongX);
         double p1 = p, q1 = q;              // точка, от которой остаётся дойти до конца
-        if (!exitOk || cornerInStart) {
+        if (!exitOk) {
             // конец не с той стороны, куда уходит линия из начала: отступить наружу и обойти узел начала
             double ud = u != null ? u : (r >= p ? 1 : -1);
             p1 = p + ud * MARGIN;
-            q1 = s >= q ? start.acrossMax(alongX) : start.acrossMin(alongX);
+            q1 = s >= q ? start.acrossMax(alongX) + MARGIN : start.acrossMin(alongX) - MARGIN;
             addCorner(out, p1, q, alongX);
             addCorner(out, p1, q1, alongX);
         }
         // угол перед концом — (r, q1); если бы так линия вошла в узел конца не с той стороны — подойти сбоку
-        boolean simple = (v == null || v * (s - q1) > EPS)
-                && !(end != null && end.holdsAlong(r, alongX) && end.holdsAcross(q1, alongX));
+        boolean insideEnd = end != null && end.holdsAlong(r, alongX) && end.holdsAcross(q1, alongX);
+        boolean simple = (v == null || v * (s - q1) > -EPS) && !insideEnd;
         if (simple) {
+            if (v == null && Math.abs(q1 - q) < EPS && Math.abs(s - q1) >= EPS && Math.abs(r - p) > EPS
+                    && Math.abs(r - p) >= Math.abs(s - q1) - EPS) {
+                double m = (p + r) / 2;
+                if (Math.abs(m - p) > EPS && Math.abs(m - r) > EPS) {
+                    addCorner(out, m, q1, alongX);
+                    addCorner(out, m, s, alongX);
+                    return;
+                }
+            }
             addCorner(out, r, q1, alongX);
             return;
         }
@@ -565,7 +655,7 @@ public class DiagramConnector implements DiagramElement {
         double x1 = r;
         if (end != null) {
             double min = end.alongMin(alongX), max = end.alongMax(alongX);
-            x1 = p1 < min ? min : p1 > max ? max : (p1 - min < max - p1 ? min : max);
+            x1 = p1 < min ? min - MARGIN : p1 > max ? max + MARGIN : (p1 - min < max - p1 ? min - MARGIN : max + MARGIN);
         }
         addCorner(out, x1, q1, alongX);
         addCorner(out, x1, s1, alongX);
@@ -878,6 +968,8 @@ public class DiagramConnector implements DiagramElement {
 
     @Override
     public DiagramElement clone() {
-        return new DiagramConnector(this.type, this.texts, this.fromElement, this.toElement, getPosition(), getSize());
+        DiagramConnector copy = new DiagramConnector(this.type, this.texts, this.fromElement, this.toElement, getPosition(), getSize());
+        copy.orthogonalOverride = this.orthogonalOverride;
+        return copy;
     }
 }

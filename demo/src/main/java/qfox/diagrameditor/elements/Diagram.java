@@ -82,7 +82,8 @@ public class Diagram {
                         indexOf(dc.getToElement()),
                         uv(dc.getFromAnchor()),
                         uv(dc.getToAnchor()),
-                        uv(dc.getLabelOffsets())
+                        uv(dc.getLabelOffsets()),
+                        null, null, dc.getOrthogonalOverride()
                 ));
             } else {
                 dataList.add(new Memento.ElementData(

@@ -1,0 +1,304 @@
+/* Оформление редактора: светлая и тёмная темы (классы theme-light / theme-dark на корне). */
+
+.root {
+    -fx-font-family: "Segoe UI", "Arial", sans-serif;
+    -fx-font-size: 13px;
+}
+
+/* ------------------------------------------------------------------ светлая тема */
+.theme-light {
+    -fx-base: #f3f6fa;
+    -fx-background: #e9edf3;
+    -fx-control-inner-background: #ffffff;
+    -fx-accent: #2f7fd1;
+    -fx-focus-color: #2f7fd1;
+    -fx-faint-focus-color: #2f7fd126;
+    -fx-text-base-color: #1c2733;
+    -fx-text-background-color: #1c2733;
+    -fx-text-inner-color: #1c2733;
+    -fx-chrome: linear-gradient(to bottom, #f8fafc, #e7edf5);
+    -fx-chrome-text: #1f3349;
+    -fx-chrome-muted: #5b6b7e;
+    -fx-chrome-border: #c9d5e3;
+    -fx-palette-hover: #dbe8f7;
+    -fx-palette-active: #ffd778;
+    -fx-palette-active-text: #2a1c00;
+    -fx-palette-icon-border: #c9d5e3;
+    -fx-hint-bg: #ffffffd9;
+    -fx-canvas-host: #dce1e7;
+    -fx-sheet-bg: #ffffff;
+    -fx-sheet-border: #94a1b1;
+    -fx-canvas-text: #101010;
+}
+
+/* ------------------------------------------------------------------ тёмная тема */
+.theme-dark {
+    -fx-base: #2a323d;
+    -fx-background: #1b2129;
+    -fx-control-inner-background: #222a34;
+    -fx-accent: #4b8fe0;
+    -fx-focus-color: #4b8fe0;
+    -fx-faint-focus-color: #4b8fe026;
+    -fx-text-base-color: #e7edf5;
+    -fx-text-background-color: #e7edf5;
+    -fx-text-inner-color: #e7edf5;
+    -fx-chrome: linear-gradient(to bottom, #252d38, #1a2028);
+    -fx-chrome-text: #dce5f0;
+    -fx-chrome-muted: #93a3b8;
+    -fx-chrome-border: #354050;
+    -fx-palette-hover: #344356;
+    -fx-palette-active: #d99b26;
+    -fx-palette-active-text: #1d1500;
+    -fx-palette-icon-border: #526074;
+    -fx-hint-bg: #222a34e0;
+    -fx-canvas-host: #11151b;
+    -fx-sheet-bg: #1c2129;
+    -fx-sheet-border: #3b4858;
+    -fx-canvas-text: #e6edf3;
+}
+
+/* ------------------------------------------------------------------ панели */
+.left-panel {
+    -fx-background-color: -fx-chrome;
+    -fx-border-color: transparent -fx-chrome-border transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.bottom-bar {
+    -fx-background-color: -fx-chrome;
+    -fx-border-color: -fx-chrome-border transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+.section-title {
+    -fx-text-fill: -fx-chrome-text;
+    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+}
+
+.field-label {
+    -fx-text-fill: -fx-chrome-text;
+    -fx-font-weight: bold;
+}
+
+.canvas-host {
+    -fx-background-color: -fx-canvas-host;
+}
+
+.canvas-sheet {
+    -fx-background-color: -fx-sheet-bg;
+    -fx-border-color: -fx-sheet-border;
+}
+
+/* надписи на листе холста следуют теме */
+.canvas-sheet .label {
+    -fx-text-fill: -fx-canvas-text;
+}
+
+/* редактор текста прямо на блоке */
+.canvas-sheet .inline-editor {
+    -fx-background-color: -fx-sheet-bg;
+    -fx-control-inner-background: -fx-sheet-bg;
+    -fx-text-fill: -fx-canvas-text;
+    -fx-text-inner-color: -fx-canvas-text;
+    -fx-background-insets: 0;
+    -fx-background-radius: 2;
+    -fx-border-color: #2f7fd1;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 2;
+    -fx-padding: 0;
+    -fx-focus-color: #2f7fd1;
+    -fx-faint-focus-color: #2f7fd126;
+    -fx-highlight-fill: #2f7fd1;
+    -fx-highlight-text-fill: white;
+}
+
+.canvas-sheet .inline-editor .content {
+    -fx-background-color: -fx-sheet-bg;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.canvas-sheet .inline-editor .scroll-pane,
+.canvas-sheet .inline-editor .scroll-pane > .viewport {
+    -fx-background-color: -fx-sheet-bg;
+}
+
+.canvas-sheet .inline-editor .text {
+    -fx-fill: -fx-canvas-text;
+}
+
+/* номер выделенного элемента (при выделении до трёх элементов) */
+.selection-badge {
+    -fx-background-color: #2f7fd1;
+    -fx-background-radius: 11;
+    -fx-border-color: #ffffff;
+    -fx-border-radius: 11;
+    -fx-border-width: 1.5;
+    -fx-effect: dropshadow(gaussian, #00000038, 4, 0, 0, 1);
+}
+
+.canvas-sheet .selection-badge .label {
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
+    -fx-padding: 0;
+}
+
+/* ------------------------------------------------------------------ палитра */
+.elements-accordion {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-background-insets: 0;
+}
+
+.elements-accordion .titled-pane {
+    -fx-background-color: transparent;
+}
+
+.elements-accordion .titled-pane > .title {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent -fx-chrome-border transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 6 8 6 8;
+}
+
+.elements-accordion .titled-pane > .title > .text {
+    -fx-fill: -fx-chrome-text;
+    -fx-font-weight: bold;
+}
+
+.elements-accordion .titled-pane > .title > .arrow-button .arrow {
+    -fx-background-color: -fx-chrome-muted;
+}
+
+.elements-accordion .titled-pane > .content {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 4 0 4 0;
+}
+
+.elements-accordion .scroll-pane,
+.elements-accordion .scroll-pane > .viewport,
+.palette-scroll,
+.palette-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.palette-scroll {
+    -fx-border-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.elements-accordion {
+    -fx-pref-width: 290;
+}
+
+.filter-field {
+    -fx-background-radius: 7;
+    -fx-padding: 5 8 5 8;
+    -fx-prompt-text-fill: -fx-chrome-muted;
+}
+
+.palette-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-text-fill: -fx-chrome-text;
+    -fx-padding: 5 3 5 3;
+    -fx-font-size: 11.5px;
+    -fx-alignment: center;
+    -fx-text-alignment: center;
+    -fx-cursor: hand;
+}
+
+.palette-icon {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 5;
+    -fx-border-color: -fx-palette-icon-border;
+    -fx-border-radius: 5;
+    -fx-border-width: 1;
+}
+
+.palette-button:hover {
+    -fx-background-color: -fx-palette-hover;
+}
+
+.palette-button:pressed {
+    -fx-background-color: derive(-fx-palette-hover, -10%);
+}
+
+.palette-button.active-tool {
+    -fx-background-color: -fx-palette-active;
+    -fx-text-fill: -fx-palette-active-text;
+    -fx-font-weight: bold;
+}
+
+.palette-button.active-tool:hover {
+    -fx-background-color: derive(-fx-palette-active, -6%);
+}
+
+/* ------------------------------------------------------------------ параметры элемента */
+.properties-pane {
+    -fx-background-color: -fx-control-inner-background;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+    -fx-border-color: -fx-chrome-border;
+    -fx-border-width: 1;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.properties-pane > .viewport {
+    -fx-background-color: transparent;
+}
+
+.properties-pane .label {
+    -fx-font-size: 12px;
+}
+
+/* ------------------------------------------------------------------ кнопки действий */
+.action-button {
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+    -fx-padding: 5 12 5 12;
+    -fx-cursor: hand;
+}
+
+.primary-button {
+    -fx-background-color: linear-gradient(to bottom, #3f8fe4, #2c70c2);
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+    -fx-padding: 5 14 5 14;
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+}
+
+.primary-button:hover {
+    -fx-background-color: linear-gradient(to bottom, #549eea, #347dcf);
+}
+
+.primary-button:pressed {
+    -fx-background-color: linear-gradient(to bottom, #2c70c2, #2666b2);
+}
+
+/* ------------------------------------------------------------------ подсказка */
+.hint-label {
+    -fx-text-fill: -fx-chrome-text;
+    -fx-background-color: -fx-hint-bg;
+    -fx-background-radius: 9;
+    -fx-border-color: -fx-chrome-border;
+    -fx-border-radius: 9;
+    -fx-border-width: 1;
+    -fx-padding: 5 10 5 10;
+    -fx-font-size: 12.5px;
+}
+
+.tooltip {
+    -fx-background-color: #1f2730f0;
+    -fx-text-fill: #f2f6fb;
+    -fx-background-radius: 6;
+    -fx-font-size: 12px;
+    -fx-padding: 6 9 6 9;
+}

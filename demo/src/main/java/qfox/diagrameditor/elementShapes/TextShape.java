@@ -135,12 +135,13 @@ public class TextShape extends RectangleShape {
     public Node render(Point2D globalPos) {
         Label label = new Label(text);
         label.setFont(getFont());
+        label.setTextFill(CanvasPalette.text());
 
         double w = Math.abs(size.getX());
         double h = Math.abs(size.getY());
         boolean sideways = Math.abs(rotate) == 90;
         label.setPrefSize(sideways ? h : w, sideways ? w : h);
-        label.setBackground(background ? new Background(new BackgroundFill(Color.WHITE, null, null)) : Background.EMPTY);
+        label.setBackground(background ? new Background(new BackgroundFill(CanvasPalette.background(), null, null)) : Background.EMPTY);
         if (padding > 0) {
             label.setPadding(new Insets(padding));
         }

@@ -1,26 +1,36 @@
 package qfox.diagrameditor.app;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.prefs.Preferences;
 
 import javax.imageio.ImageIO;
 
 import qfox.diagrameditor.controller.DiagramController;
 import qfox.diagrameditor.check.DiagramCheck;
 import qfox.diagrameditor.check.Issue;
+import qfox.diagrameditor.elementShapes.CanvasPalette;
 import qfox.diagrameditor.elementShapes.NotationShapes;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
 import qfox.diagrameditor.elementShapes.TextMetrics;
 import qfox.diagrameditor.elementShapes.TextShape;
 import qfox.diagrameditor.elements.ConnectorState;
+import qfox.diagrameditor.elements.ConnectorTrunks;
 import qfox.diagrameditor.elements.DiagramConnector;
 import qfox.diagrameditor.elements.DiagramElement;
 import qfox.diagrameditor.elements.DiagramNode;
 import qfox.diagrameditor.imp.DiagramImport;
+import qfox.diagrameditor.memento.HistoryManager;
 import qfox.diagrameditor.memento.Memento;
+import javafx.animation.FadeTransition;
+import javafx.animation.ParallelTransition;
+import javafx.animation.TranslateTransition;
 import javafx.application.Platform;
 import javafx.embed.swing.SwingFXUtils;
 import javafx.event.ActionEvent;
@@ -39,36 +49,51 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ContentDisplay;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.control.TitledPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.transform.Scale;
 import javafx.stage.FileChooser;
+import javafx.util.Duration;
 
 public class MainController implements CanvasListener {
 
     private static final String[] FONTS = {"System", "Times New Roman", "Arial", "Segoe UI", "Verdana", "Courier New"};
-    private static final String ACTIVE_TOOL_STYLE = "-fx-base: #ffcf70;";
     private static final String DEFAULT_HINT = "Выберите элемент слева и щёлкните на холсте. Связь проведите мышью от узла к узлу.";
+    private static final String ACTIVE_TOOL_CLASS = "active-tool";
+    private static final String THEME_LIGHT = "theme-light";
+    private static final String THEME_DARK = "theme-dark";
+    private static final Preferences PREFS = Preferences.userNodeForPackage(MainController.class);
 
     @FXML
     private BorderPane MainPane;
@@ -100,11 +125,35 @@ public class MainController implements CanvasListener {
     @FXML
     private Label hintLabel;
 
+    @FXML
+    private Button themeButton;
+
+    @FXML
+    private Label zoomLabel;
+
+    @FXML
+    private Button undoButton;
+
+    @FXML
+    private Button redoButton;
+
+    @FXML
+    private TextField paletteFilter;
+
+    @FXML
+    private CheckBox gridCheckBox;
+
+    private boolean darkTheme;
+
     private double zoom = 1.0;
     private final double zoomFactor = 1.1;
     private static final double CANVAS_SIZE = 9000;
     private static final double CANVAS_PAD = 2000;      // запас вокруг холста: диаграмму у края можно поставить в центр окна
     private Scale zoomScale;
+    private double diagramCenterX, diagramCenterY;  // центр показанной схемы: к нему окно возвращается при смене размера
+    private boolean autoCenter;                     // схема ещё показана целиком: прокрутку и масштаб не меняли вручную
+    private boolean settingScroll;                  // значения прокрутки выставляются программно
+    private boolean resizing;                       // окно меняет размер: прокрутка меняется вслед за областью просмотра
 
     private DiagramController controller;
     private CanvasView view;
@@ -113,7 +162,15 @@ public class MainController implements CanvasListener {
     private String selectedType = "none";
     private Button activeButton;
     private DiagramElement lastSelected;
-    private TextArea firstText;         // первое текстовое поле панели параметров — для редактирования по двойному щелчку
+    private TextArea firstText;         // первое текстовое поле панели параметров
+
+    private boolean livePanelCoalesced; // правки одного элемента в панели объединяются в один шаг отмены
+
+    private final List<DiagramElement> clipboard = new ArrayList<>();
+    private int pasteCount;
+    private ContextMenu canvasMenu;
+    private boolean middlePanning;
+    private double panSceneX, panSceneY, panH, panV;
 
     @FXML
     private void onUndoClicked(ActionEvent event) {
@@ -131,10 +188,25 @@ public class MainController implements CanvasListener {
 
     @FXML
     private void onDeleteClicked(ActionEvent event) {
-        if (lastSelected != null) {
+        deleteSelection();
+    }
+
+    private void deleteSelection() {
+        List<DiagramElement> selected = view.getSelectedElements();
+        if (!selected.isEmpty()) {
+            if (selected.size() > 1) {
+                controller.removeElements(selected);
+            } else {
+                controller.removeElement(selected.get(0));
+            }
+            updateCanvas();
+            view.unselect();
+            showHint("Удалено элементов: " + selected.size() + ".");
+        } else if (lastSelected != null) {
             controller.removeElement(lastSelected);
             updateCanvas();
             view.unselect();
+            showHint("Элемент удалён.");
         }
     }
 
@@ -153,10 +225,19 @@ public class MainController implements CanvasListener {
         fileChooser.getExtensionFilters().add(
                 new FileChooser.ExtensionFilter("Diagram files (*.dia)", "*.dia")
         );
+        File dir = lastDirectory();
+        if (dir != null) {
+            fileChooser.setInitialDirectory(dir);
+        }
 
         File file = fileChooser.showOpenDialog(MainPane.getScene().getWindow());
         if (file != null) {
-            openFile(file);
+            rememberDirectory(file);
+            try {
+                openFile(file);
+            } catch (RuntimeException ex) {
+                showErrorAlert("Открытие диаграммы", "Не удалось открыть файл", ex);
+            }
         }
     }
 
@@ -170,6 +251,7 @@ public class MainController implements CanvasListener {
         rememberFont();
         view.unselect();
         updateCanvas();
+        autoCenter = false;
         canvasScroll.setHvalue(0.5);
         canvasScroll.setVvalue(0.5);
     }
@@ -183,6 +265,7 @@ public class MainController implements CanvasListener {
             return true;
         }
         Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        styleDialog(alert);
         alert.setTitle(title);
         alert.setHeaderText(header);
         alert.setContentText("ВНИМАНИЕ! Имеются не сохраненные изменения.\nЖелаете сохранить?");
@@ -200,7 +283,7 @@ public class MainController implements CanvasListener {
         }
 
         if (result.get() == saveBtn) {
-            SaveFile();
+            return SaveFile();
         }
         return true;
     }
@@ -220,18 +303,24 @@ public class MainController implements CanvasListener {
                 new FileChooser.ExtensionFilter("Mermaid (*.mmd)", "*.mmd")
         );
 
+        File dir = lastDirectory();
+        if (dir != null) {
+            fileChooser.setInitialDirectory(dir);
+        }
         File file = fileChooser.showOpenDialog(MainPane.getScene().getWindow());
         if (file == null) {
             return;
         }
+        rememberDirectory(file);
         try {
             Memento memento = importFile(file);
             List<Memento.ElementData> elements = memento.getElementsData();
             long nodes = elements.stream().filter(el -> ShapesFactory.isNodeType(el.type)).count();
-            hintLabel.setText("Схема импортирована: узлов — " + nodes + ", связей — " + (elements.size() - nodes)
+            showHint("Схема импортирована: узлов — " + nodes + ", связей — " + (elements.size() - nodes)
                     + ". Теперь её можно править и сохранить как .dia.");
         } catch (Exception e) {
             Alert alert = new Alert(Alert.AlertType.ERROR);
+            styleDialog(alert);
             alert.setTitle("Импорт схемы");
             alert.setHeaderText("Схема не импортирована");
             alert.setContentText(e.getMessage() == null ? e.toString() : e.getMessage());
@@ -243,21 +332,36 @@ public class MainController implements CanvasListener {
     public Memento importFile(File file) throws IOException {
         Memento memento = DiagramImport.read(file.toPath());
         controller.importDiagram(memento);
+        ConnectorTrunks.harmonize(controller.getModel());
         view.unselect();
         applyDiagramFont();
         updateCanvas();
         showDiagram();
-        return memento;
+        return controller.getModel().createMemento();
     }
 
     @FXML
     private void onArrangeClicked(ActionEvent event) {
         if (controller.getModel().getElements().isEmpty()) {
-            hintLabel.setText("Холст пуст: упорядочивать нечего.");
+            showHint("Холст пуст: упорядочивать нечего.");
             return;
         }
-        List<Issue> issues = arrangeCurrent();
-        hintLabel.setText("Схема упорядочена. " + DiagramCheck.summary(issues));
+        try {
+            List<Issue> issues = arrangeCurrent();
+            showHint("Схема упорядочена. " + DiagramCheck.summary(issues));
+        } catch (Throwable error) {
+            // сбой упорядочивания не должен закрывать редактор: показываем причину в строке подсказки
+            error.printStackTrace();
+            try {
+                view.unselect();
+                updateCanvas();
+            } catch (Throwable ignored) {
+                // схема уже возвращена к исходному виду
+            }
+            String message = error.getMessage();
+            showHint("Не удалось упорядочить схему: " + error.getClass().getSimpleName()
+                    + (message == null || message.isBlank() ? "" : " — " + message));
+        }
     }
 
     /** Текущая модель диаграммы (для проверок и пакетных режимов). */
@@ -281,6 +385,7 @@ public class MainController implements CanvasListener {
     @FXML
     private void onExportClicked(ActionEvent event) {
         ChoiceDialog<String> scaleDialog = new ChoiceDialog<>("3 — для печати", "1 — как на экране", "2", "3 — для печати");
+        styleDialog(scaleDialog);
         scaleDialog.setTitle("Экспорт в PNG");
         scaleDialog.setHeaderText("Масштаб экспорта");
         scaleDialog.setContentText("Во сколько раз увеличить изображение:");
@@ -290,10 +395,20 @@ public class MainController implements CanvasListener {
             chooser.getExtensionFilters().add(
                     new FileChooser.ExtensionFilter("PNG Image (*.png)", "*.png")
             );
+            File dir = lastDirectory();
+            if (dir != null) {
+                chooser.setInitialDirectory(dir);
+            }
 
             File file = chooser.showSaveDialog(MainPane.getScene().getWindow());
             if (file != null) {
-                exportPng(file, Double.parseDouble(choice.substring(0, 1)));
+                rememberDirectory(file);
+                try {
+                    exportPng(file, Double.parseDouble(choice.substring(0, 1)));
+                    showHint("Рисунок сохранён: " + file.getName());
+                } catch (RuntimeException ex) {
+                    showErrorAlert("Экспорт в PNG", "Не удалось сохранить рисунок", ex);
+                }
             }
         });
     }
@@ -305,8 +420,17 @@ public class MainController implements CanvasListener {
     public void exportPng(File file, double scale) {
         double savedZoom = zoom;
         double savedGrid = view.getGridSize();
-        DiagramElement selected = view.getSelectedElement();
+        List<DiagramElement> savedSelection = view.getSelectedElements();
+        double savedLayoutX = canvasPane.getLayoutX(), savedLayoutY = canvasPane.getLayoutY();
+        boolean savedDarkTheme = darkTheme;
 
+        // PNG всегда сохраняется в светлой теме, даже если редактор в тёмной
+        if (savedDarkTheme) {
+            CanvasPalette.setDark(false);
+            MainPane.getStyleClass().remove(THEME_DARK);
+            MainPane.getStyleClass().add(THEME_LIGHT);
+            MainPane.applyCss();
+        }
         zoom = 1;
         applyZoom();
         view.setGridSize(1);
@@ -333,7 +457,9 @@ public class MainController implements CanvasListener {
             double offset = 10;
             SnapshotParameters params = new SnapshotParameters();
             params.setTransform(new Scale(scale, scale));
-            // окно задаётся в пикселях готового изображения, поэтому умножается на масштаб
+            // окно снимка задаётся в координатах родителя холста: холст временно ставится в начало координат
+            canvasPane.setLayoutX(0);
+            canvasPane.setLayoutY(0);
             params.setViewport(new Rectangle2D(
                     (minX - offset) * scale, (minY - offset) * scale,
                     (maxX - minX + offset * 2) * scale,
@@ -342,16 +468,32 @@ public class MainController implements CanvasListener {
             params.setFill(Color.WHITE);
 
             WritableImage img = canvasPane.snapshot(params, null);
-            ImageIO.write(SwingFXUtils.fromFXImage(img, null), "png", file);
+            try (FileOutputStream out = new FileOutputStream(file)) {
+                ImageIO.write(SwingFXUtils.fromFXImage(img, null), "png", out);
+            }
         } catch (IOException e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Не удалось сохранить рисунок «" + file.getName() + "»: "
+                    + (e.getMessage() == null ? e.toString() : e.getMessage()), e);
         } finally {
+            canvasPane.setLayoutX(savedLayoutX);
+            canvasPane.setLayoutY(savedLayoutY);
+            if (savedDarkTheme) {
+                MainPane.getStyleClass().remove(THEME_LIGHT);
+                MainPane.getStyleClass().add(THEME_DARK);
+            }
+            CanvasPalette.setDark(savedDarkTheme);
             view.setGridSize(savedGrid);
             zoom = savedZoom;
             applyZoom();
             updateCanvas();
-            if (selected != null && controller.getModel().getElements().contains(selected)) {
-                view.select(selected);
+            List<DiagramElement> restore = new ArrayList<>();
+            for (DiagramElement element : savedSelection) {
+                if (controller.getModel().getElements().contains(element)) {
+                    restore.add(element);
+                }
+            }
+            if (!restore.isEmpty()) {
+                view.selectMultiple(restore);
             }
         }
     }
@@ -359,13 +501,14 @@ public class MainController implements CanvasListener {
     /** Открывает файл диаграммы: новый формат (JSON) или файл первой версии (двоичная сериализация). */
     public void openFile(File file) {
         controller.loadFromFile(file);
+        ConnectorTrunks.harmonize(controller.getModel());
         view.unselect();
         applyDiagramFont();
         updateCanvas();
         showDiagram();
     }
 
-    /** Ставит диаграмму в центр окна редактора по габаритам всех её элементов. */
+    /** Ставит диаграмму в центр окна редактора и, если она не помещается, уменьшает масштаб до видимой целиком. */
     private void showDiagram() {
         double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
         for (DiagramElement element : controller.getModel().getElements()) {
@@ -385,9 +528,36 @@ public class MainController implements CanvasListener {
             }
         }
         if (minX == Double.MAX_VALUE) {
+            autoCenter = false;
             return;
         }
-        centerOn((minX + maxX) / 2, (minY + maxY) / 2);
+        double viewportW = canvasScroll.getViewportBounds().getWidth();
+        double viewportH = canvasScroll.getViewportBounds().getHeight();
+        if (viewportW <= 0 || viewportH <= 0) {
+            Platform.runLater(this::showDiagram);
+            return;
+        }
+        double margin = 48;
+        double fit = Math.min(1.0, Math.min((viewportW - 2 * margin) / Math.max(1, maxX - minX),
+                (viewportH - 2 * margin) / Math.max(1, maxY - minY)));
+        zoom = Math.max(0.1, Math.min(10, fit));
+        diagramCenterX = (minX + maxX) / 2;
+        diagramCenterY = (minY + maxY) / 2;
+        autoCenter = true;
+        applyZoom();
+        canvasScroll.layout();          // новый размер холста применяется до пересчёта прокрутки
+        centerOn(diagramCenterX, diagramCenterY);
+        canvasScroll.layout();
+        Platform.runLater(this::recenterDiagram);   // повтор после кадра: окно могло ещё не перестроиться
+    }
+
+    /** Возвращает показанную схему в центр окна после изменения его размера (если её не прокручивали вручную). */
+    private void recenterDiagram() {
+        if (!autoCenter) {
+            return;
+        }
+        centerOn(diagramCenterX, diagramCenterY);
+        canvasScroll.layout();
     }
 
     /** Прокручивает холст так, чтобы точка диаграммы оказалась в центре видимой области. */
@@ -404,25 +574,97 @@ public class MainController implements CanvasListener {
         double vMax = Math.max(0, contentH - viewportH);
         double scrollLeft = CANVAS_PAD + x * zoom - viewportW / 2;
         double scrollTop = CANVAS_PAD + y * zoom - viewportH / 2;
-        if (hMax > 0) {
-            canvasScroll.setHvalue(Math.max(0, Math.min(1, scrollLeft / hMax)));
-        }
-        if (vMax > 0) {
-            canvasScroll.setVvalue(Math.max(0, Math.min(1, scrollTop / vMax)));
+        settingScroll = true;
+        try {
+            if (hMax > 0) {
+                canvasScroll.setHvalue(Math.max(0, Math.min(1, scrollLeft / hMax)));
+            }
+            if (vMax > 0) {
+                canvasScroll.setVvalue(Math.max(0, Math.min(1, scrollTop / vMax)));
+            }
+        } finally {
+            settingScroll = false;
         }
     }
 
-    private void SaveFile() {
+    /** Сохраняет диаграмму; true — файл записан, false — пользователь отменил или произошла ошибка. */
+    private boolean SaveFile() {
         FileChooser fileChooser = new FileChooser();
         fileChooser.setTitle("Save diagram");
         fileChooser.getExtensionFilters().add(
                 new FileChooser.ExtensionFilter("Diagram files (*.dia)", "*.dia")
         );
+        File dir = lastDirectory();
+        if (dir != null) {
+            fileChooser.setInitialDirectory(dir);
+        }
 
         File file = fileChooser.showSaveDialog(MainPane.getScene().getWindow());
         if (file != null) {
+            rememberDirectory(file);
             rememberFont();
-            controller.saveToFile(file);
+            try {
+                controller.saveToFile(file);
+                showHint("Схема сохранена: " + file.getName());
+                return true;
+            } catch (RuntimeException ex) {
+                showErrorAlert("Сохранение диаграммы", "Не удалось сохранить файл", ex);
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /** Показывает сообщение об ошибке в оформлении текущей темы. */
+    private void showErrorAlert(String title, String header, Throwable error) {
+        Alert alert = new Alert(Alert.AlertType.ERROR);
+        styleDialog(alert);
+        alert.setTitle(title);
+        alert.setHeaderText(header);
+        String message = error == null ? null : error.getMessage();
+        alert.setContentText(message == null || message.isBlank() ? String.valueOf(error) : message);
+        alert.showAndWait();
+    }
+
+    /** Оформляет диалог в текущей теме окна. */
+    private void styleDialog(Dialog<?> dialog) {
+        DialogPane pane = dialog.getDialogPane();
+        java.net.URL css = MainController.class.getResource("/qfox/diagrameditor/app.css");
+        if (css != null && !pane.getStylesheets().contains(css.toExternalForm())) {
+            pane.getStylesheets().add(css.toExternalForm());
+        }
+        pane.getStyleClass().removeAll(THEME_LIGHT, THEME_DARK);
+        pane.getStyleClass().add(darkTheme ? THEME_DARK : THEME_LIGHT);
+    }
+
+    /** Последний каталог, в котором открывали или сохраняли файл. */
+    private File lastDirectory() {
+        try {
+            String dir = PREFS.get("lastDir", "");
+            if (!dir.isEmpty()) {
+                File file = new File(dir);
+                if (file.isDirectory()) {
+                    return file;
+                }
+            }
+        } catch (RuntimeException e) {
+            // настройка недоступна — диалог откроется в каталоге по умолчанию
+        }
+        return null;
+    }
+
+    private void rememberDirectory(File file) {
+        if (file == null) {
+            return;
+        }
+        File dir = file.isDirectory() ? file : file.getParentFile();
+        if (dir == null) {
+            return;
+        }
+        try {
+            PREFS.put("lastDir", dir.getAbsolutePath());
+        } catch (RuntimeException e) {
+            // настройка не сохраняется — не мешаем работе
         }
     }
 
@@ -434,27 +676,112 @@ public class MainController implements CanvasListener {
         view.setListener(this);
         view.setLinkTool(() -> addMode ? selectedType : null);
 
+        darkTheme = readDarkTheme();
+        applyTheme();
+        themeButton.setTooltip(new Tooltip("Переключить светлую или тёмную тему оформления"));
         initPalette();
+        paletteFilter.textProperty().addListener((o, a, b) -> initPalette());
+        gridCheckBox.setTooltip(new Tooltip("Показать или скрыть сетку холста"));
         initFontControls();
         TextMetrics.attach(MainPane);     // эталонная надпись для замера текста при импорте схем
 
         MainPane.setOnKeyPressed(ev -> {
-            if (ev.isControlDown() && ev.getCode() == KeyCode.Z) {
+            boolean typing = ev.getTarget() instanceof TextInputControl;
+            if (!typing && ev.isControlDown() && ev.getCode() == KeyCode.Z) {
                 onUndoClicked(null);
                 ev.consume();
-            } else if (ev.isControlDown() && ev.getCode() == KeyCode.Y) {
+            } else if (!typing && ev.isControlDown() && ev.getCode() == KeyCode.Y) {
                 onRedoClicked(null);
                 ev.consume();
-            } else if (ev.getCode() == KeyCode.DELETE) {
+            } else if (!typing && ev.isControlDown() && ev.getCode() == KeyCode.C) {
+                copySelection();
+                ev.consume();
+            } else if (!typing && ev.isControlDown() && ev.getCode() == KeyCode.X) {
+                cutSelection();
+                ev.consume();
+            } else if (!typing && ev.isControlDown() && ev.getCode() == KeyCode.V) {
+                pasteClipboard();
+                ev.consume();
+            } else if (!typing && ev.isControlDown() && ev.getCode() == KeyCode.A) {
+                selectAllElements();
+                ev.consume();
+            } else if (ev.isControlDown() && ev.getCode() == KeyCode.S) {
+                SaveFile();
+                ev.consume();
+            } else if (ev.isControlDown() && ev.getCode() == KeyCode.O) {
+                onLoadClicked(null);
+                ev.consume();
+            } else if (ev.isControlDown() && (ev.getCode() == KeyCode.EQUALS || ev.getCode() == KeyCode.PLUS
+                    || ev.getCode() == KeyCode.ADD)) {
+                zoomAtCenter(zoom * zoomFactor);
+                ev.consume();
+            } else if (ev.isControlDown() && (ev.getCode() == KeyCode.MINUS || ev.getCode() == KeyCode.SUBTRACT)) {
+                zoomAtCenter(zoom / zoomFactor);
+                ev.consume();
+            } else if (ev.isControlDown() && (ev.getCode() == KeyCode.DIGIT0 || ev.getCode() == KeyCode.NUMPAD0)) {
+                zoomAtCenter(1.0);
+                ev.consume();
+            } else if (!ev.isControlDown() && !(ev.getTarget() instanceof TextInputControl) && nudgeSelected(ev.getCode())) {
+                ev.consume();
+            } else if (!typing && ev.getCode() == KeyCode.DELETE) {
                 onDeleteClicked(null);
                 ev.consume();
             } else if (ev.getCode() == KeyCode.ESCAPE && addMode) {
                 setTool("none", null);
                 ev.consume();
+            } else if (!typing && ev.getCode() == KeyCode.ESCAPE && view.hasSelection()) {
+                view.unselect();
+                ev.consume();
             }
+        });
+        initActionTooltips();
+        showPropertiesPlaceholder();
+
+        // перетаскивание файла в окно: .dia открывается, схемы импорта — импортируются
+        MainPane.setOnDragOver(ev -> {
+            if (ev.getDragboard().hasFiles()) {
+                ev.acceptTransferModes(javafx.scene.input.TransferMode.COPY);
+            }
+            ev.consume();
+        });
+        MainPane.setOnDragDropped(ev -> {
+            boolean done = false;
+            if (ev.getDragboard().hasFiles() && !ev.getDragboard().getFiles().isEmpty()) {
+                File file = ev.getDragboard().getFiles().get(0);
+                String lower = file.getName().toLowerCase();
+                try {
+                    if (lower.endsWith(".dia")) {
+                        if (confirmDiscard("Загрузить диаграмму", "Загрузить диаграмму?")) {
+                            openFile(file);
+                            done = true;
+                        }
+                    } else if (lower.endsWith(".drawio") || lower.endsWith(".xml") || lower.endsWith(".json")
+                            || lower.endsWith(".mmd") || lower.endsWith(".md") || lower.endsWith(".txt")) {
+                        if (confirmDiscard("Импорт схемы", "Импортировать схему?")) {
+                            Memento memento = importFile(file);
+                            List<Memento.ElementData> elements = memento.getElementsData();
+                            long nodes = elements.stream().filter(el -> ShapesFactory.isNodeType(el.type)).count();
+                            showHint("Схема импортирована: узлов — " + nodes + ", связей — " + (elements.size() - nodes)
+                                    + ". Теперь её можно править и сохранить как .dia.");
+                            done = true;
+                        }
+                    } else {
+                        showHint("Файл не поддерживается: перетащите .dia, .drawio, .json или .mmd.");
+                    }
+                } catch (Exception ex) {
+                    String message = ex.getMessage() == null ? ex.toString() : ex.getMessage();
+                    showHint(message.startsWith("Не удалось открыть файл") ? message
+                            : "Не удалось открыть файл: " + message);
+                }
+            }
+            ev.setDropCompleted(done);
+            ev.consume();
         });
 
         canvasPane.setOnMouseClicked(event -> {
+            if (event.getButton() != MouseButton.PRIMARY) {
+                return;
+            }
             if (addMode) {
                 if (ShapesFactory.isConnectorType(selectedType)) {
                     return;         // связи проводятся мышью — это делает сам холст
@@ -466,24 +793,58 @@ public class MainController implements CanvasListener {
                 updateCanvas();
                 List<DiagramElement> elements = controller.getModel().getElements();
                 view.select(elements.get(elements.size() - 1));    // текст нового элемента сразу виден в панели параметров
-            } else if (event.getTarget() == canvasPane) {
-                view.unselect();
             }
+            // щелчок по пустому месту и выделение областью обрабатывает CanvasView
         });
 
+        initCanvasContextMenu();
         zoomScale = new Scale(1, 1, 0, 0);
         canvasPane.getTransforms().add(zoomScale);
         applyZoom();
         canvasScroll.setHvalue(0.5);
         canvasScroll.setVvalue(0.5);
-        canvasPane.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
-            if (e.getButton() == MouseButton.PRIMARY) {
-                canvasScroll.setPannable(false);
+        // ручная прокрутка выключает автоматическое удержание схемы в центре;
+        // прокрутка, которую область просмотра меняет сама при изменении размера окна, не считается
+        canvasScroll.hvalueProperty().addListener((o, a, b) -> {
+            if (!settingScroll && !resizing) {
+                autoCenter = false;
             }
         });
-
+        canvasScroll.vvalueProperty().addListener((o, a, b) -> {
+            if (!settingScroll && !resizing) {
+                autoCenter = false;
+            }
+        });
+        // после изменения размера окна (разворота на весь экран и т. п.) схема снова ставится в центр
+        canvasScroll.viewportBoundsProperty().addListener((o, a, b) -> {
+            if (b.getWidth() > 0 && b.getHeight() > 0) {
+                resizing = true;
+                Platform.runLater(() -> {
+                    recenterDiagram();
+                    resizing = false;
+                });
+            }
+        });
+        // перетаскивание холста — только зажатой средней кнопкой мыши (колесом), не правой
+        canvasScroll.setPannable(false);
+        canvasPane.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
+            if (e.getButton() == MouseButton.MIDDLE) {
+                beginMiddlePan(e);
+                e.consume();
+            }
+        });
+        canvasPane.addEventFilter(MouseEvent.MOUSE_DRAGGED, e -> {
+            if (middlePanning) {
+                updateMiddlePan(e);
+                e.consume();
+            }
+        });
         canvasPane.addEventFilter(MouseEvent.MOUSE_RELEASED, e -> {
-            canvasScroll.setPannable(true);
+            if (e.getButton() == MouseButton.MIDDLE && middlePanning) {
+                middlePanning = false;
+                canvasPane.setCursor(addMode ? Cursor.CROSSHAIR : Cursor.DEFAULT);
+                e.consume();
+            }
         });
 
         GridSizeSpinner.setEditable(false);
@@ -527,39 +888,12 @@ public class MainController implements CanvasListener {
             if (!event.isControlDown()) {
                 return;
             }
-            double oldZoom = zoom;
-            if (event.getDeltaY() > 0) {
-                zoom *= zoomFactor;
-            } else if (event.getDeltaY() < 0) {
-                zoom /= zoomFactor;
-            }
-            zoom = Math.max(0.1, Math.min(10, zoom));
-            if (Math.abs(zoom - oldZoom) < 1e-9) {
+            if (event.getDeltaY() == 0) {
                 event.consume();
                 return;
             }
-            Point2D pivot = canvasPane.sceneToLocal(event.getSceneX(), event.getSceneY());
-            // прежняя прокрутка в пикселях содержимого — до того, как область прокрутки поменяет размер
-            double viewportW = canvasScroll.getViewportBounds().getWidth();
-            double viewportH = canvasScroll.getViewportBounds().getHeight();
-            double hOldMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * oldZoom - viewportW);
-            double vOldMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * oldZoom - viewportH);
-            double scrollLeftOld = canvasScroll.getHvalue() * hOldMax;
-            double scrollTopOld = canvasScroll.getVvalue() * vOldMax;
-            applyZoom();
-            canvasScroll.layout();          // новый размер области прокрутки применяется до пересчёта позиции
-            double hNewMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * zoom - viewportW);
-            double vNewMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * zoom - viewportH);
-            // прокрутка сдвигается так, чтобы точка диаграммы под курсором осталась на месте
-            double scrollLeft = scrollLeftOld + pivot.getX() * (zoom - oldZoom);
-            double scrollTop = scrollTopOld + pivot.getY() * (zoom - oldZoom);
-            if (hNewMax > 0) {
-                canvasScroll.setHvalue(Math.max(0, Math.min(1, scrollLeft / hNewMax)));
-            }
-            if (vNewMax > 0) {
-                canvasScroll.setVvalue(Math.max(0, Math.min(1, scrollTop / vNewMax)));
-            }
-            canvasScroll.layout();          // прокрутка применяется сразу, без ожидания следующего кадра
+            double newZoom = event.getDeltaY() > 0 ? zoom * zoomFactor : zoom / zoomFactor;
+            applyZoomAt(newZoom, event.getSceneX(), event.getSceneY());
             event.consume();
         });
         view.setGridSize(values.get(3));
@@ -570,68 +904,445 @@ public class MainController implements CanvasListener {
 
     /** Палитра: по разделу на каждую нотацию, в разделе — элементы и связи. */
     private void initPalette() {
+        String query = paletteFilter == null ? "" : paletteFilter.getText().trim().toLowerCase();
         elementsAccordion.getPanes().clear();
+        activeButton = null;
         for (NotationShapes.Category category : NotationShapes.CATEGORIES) {
-            VBox content = new VBox(5);
-            content.setPadding(new Insets(5));
-            for (String type : category.nodes) {
-                content.getChildren().add(toolButton(type));
+            List<String> nodes = matches(category.nodes, query);
+            List<String> lines = matches(category.lines, query);
+            if (!query.isEmpty() && nodes.isEmpty() && lines.isEmpty()) {
+                continue;
             }
-            if (category.lines.length > 0) {
+            GridPane content = new GridPane();
+            content.setHgap(5);
+            content.setVgap(5);
+            content.setPadding(new Insets(5));
+            ColumnConstraints half = new ColumnConstraints();
+            half.setPercentWidth(50);
+            ColumnConstraints half2 = new ColumnConstraints();
+            half2.setPercentWidth(50);
+            content.getColumnConstraints().addAll(half, half2);
+            int col = 0, row = 0;
+            for (String type : nodes) {
+                Button tile = paletteButton(type);
+                GridPane.setHgrow(tile, Priority.ALWAYS);
+                GridPane.setFillWidth(tile, true);
+                content.add(tile, col, row);
+                if (++col == 2) {
+                    col = 0;
+                    row++;
+                }
+            }
+            if (!lines.isEmpty()) {
+                if (col != 0) {
+                    col = 0;
+                    row++;
+                }
                 Label title = new Label("Связи");
                 title.setFont(Font.font(Font.getDefault().getFamily(), FontWeight.BOLD, 12));
-                content.getChildren().add(title);
-                for (String type : category.lines) {
-                    content.getChildren().add(toolButton(type));
+                title.setMaxWidth(Double.MAX_VALUE);
+                GridPane.setColumnSpan(title, 2);
+                content.add(title, 0, row++);
+                col = 0;
+                for (String type : lines) {
+                    Button tile = paletteButton(type);
+                    GridPane.setHgrow(tile, Priority.ALWAYS);
+                    GridPane.setFillWidth(tile, true);
+                    content.add(tile, col, row);
+                    if (++col == 2) {
+                        col = 0;
+                        row++;
+                    }
                 }
             }
 
-            ScrollPane scroll = new ScrollPane(content);
-            scroll.setFitToWidth(true);
-            scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-            TitledPane pane = new TitledPane(category.title, scroll);
-            pane.setAnimated(false);
+            TitledPane pane = new TitledPane(category.title, content);
+            pane.setAnimated(true);
             elementsAccordion.getPanes().add(pane);
         }
+        if (!elementsAccordion.getPanes().isEmpty()) {
+            elementsAccordion.setExpandedPane(elementsAccordion.getPanes().get(0));
+        }
+    }
+
+    /** Элементы раздела, подходящие под строку поиска (по названию или описанию). */
+    private static List<String> matches(String[] types, String query) {
+        List<String> result = new ArrayList<>();
+        for (String type : types) {
+            if (query.isEmpty() || type.toLowerCase().contains(query)) {
+                result.add(type);
+            } else {
+                String description = NotationShapes.descriptionOf(type);
+                if (description != null && description.toLowerCase().contains(query)) {
+                    result.add(type);
+                }
+            }
+        }
+        return result;
+    }
+
+    @FXML
+    private void onGridToggled(ActionEvent event) {
+        view.setGridVisible(gridCheckBox.isSelected());
+        updateCanvas();
+    }
+
+    /** Кнопка палитры; если этот инструмент уже выбран, подсветка сохраняется и после пересборки палитры. */
+    private Button paletteButton(String type) {
+        Button button = toolButton(type);
+        if (addMode && type.equals(selectedType)) {
+            button.getStyleClass().add(ACTIVE_TOOL_CLASS);
+            activeButton = button;
+        }
+        return button;
     }
 
     private Button toolButton(String type) {
         Button button = new Button(type);
         button.setMaxWidth(Double.MAX_VALUE);
+        button.setMinHeight(74);
+        button.setPrefHeight(74);
         button.setMnemonicParsing(false);
-        button.setAlignment(Pos.CENTER_LEFT);
+        button.setAlignment(Pos.CENTER);
+        button.setContentDisplay(ContentDisplay.TOP);
+        button.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        button.setWrapText(true);
+        button.setGraphicTextGap(4);
+        button.setGraphic(PaletteIcons.forType(type));
+        button.getStyleClass().add("palette-button");
         Tooltip tooltip = new Tooltip(NotationShapes.descriptionOf(type));
         tooltip.setPrefWidth(300);
         tooltip.setWrapText(true);
         button.setTooltip(tooltip);
         button.setOnAction(e -> {
+            if (ShapesFactory.isConnectorType(type) && createConnectorBetweenSelected(type)) {
+                return;
+            }
             boolean turnOff = addMode && selectedType.equals(type);
             setTool(turnOff ? "none" : type, turnOff ? null : button);
         });
         return button;
     }
 
+    /**
+     * Если на холсте выбраны ровно два узла, сразу создаёт связь от первого (номер 1) ко второму (номер 2).
+     * Стороны и точки привязки перебираются так, чтобы маршрут сразу получился кратчайшим.
+     */
+    private boolean createConnectorBetweenSelected(String type) {
+        List<DiagramElement> selected = view.getSelectedElements();
+        if (selected.size() != 2
+                || !(selected.get(0) instanceof DiagramNode from)
+                || !(selected.get(1) instanceof DiagramNode to)
+                || from == to) {
+            return false;
+        }
+        DiagramConnector connector = new DiagramConnector(type, from, to, from.getPosition());
+        double grid = view.getGridSize();
+        List<Point2D> fromAnchors = connectionAnchors(from, to, grid);
+        List<Point2D> toAnchors = connectionAnchors(to, from, grid);
+        Point2D bestFrom = fromAnchors.get(0), bestTo = toAnchors.get(0);
+        double bestLength = Double.POSITIVE_INFINITY;
+        int bestBends = Integer.MAX_VALUE;
+        for (Point2D fa : fromAnchors) {
+            for (Point2D ta : toAnchors) {
+                connector.attachFrom(from, fa);
+                connector.attachTo(to, ta);
+                connector.invalidate();
+                List<Point2D> route = connector.route();
+                double length = 0;
+                for (int i = 1; i < route.size(); i++) {
+                    length += route.get(i - 1).distance(route.get(i));
+                }
+                int bends = Math.max(0, route.size() - 2);
+                if (length < bestLength - 1e-6 || (Math.abs(length - bestLength) <= 1e-6 && bends < bestBends)) {
+                    bestLength = length;
+                    bestBends = bends;
+                    bestFrom = fa;
+                    bestTo = ta;
+                }
+            }
+        }
+        connector.attachFrom(from, bestFrom);
+        connector.attachTo(to, bestTo);
+        connector.invalidate();
+        connector.route();                       // маршрут готов сразу, без ручной протяжки
+
+        setTool("none", null);
+        controller.addConnector(connector);
+        updateCanvas();
+        view.select(connector);
+        showHint("Связь «" + type + "» создана между выбранными элементами: 1 → 2.");
+        return true;
+    }
+
+    private static List<Point2D> connectionAnchors(DiagramNode node, DiagramNode other, double grid) {
+        Point2D pos = node.getPosition();
+        double w = Math.max(1, node.getSize().getX());
+        double h = Math.max(1, node.getSize().getY());
+        Point2D otherCenter = new Point2D(other.getPosition().getX() + other.getSize().getX() / 2,
+                other.getPosition().getY() + other.getSize().getY() / 2);
+        double u = clampAnchor((otherCenter.getX() - pos.getX()) / w);
+        double v = clampAnchor((otherCenter.getY() - pos.getY()) / h);
+        List<Point2D> raw = new ArrayList<>();
+        raw.add(new Point2D(0, 0.5));
+        raw.add(new Point2D(1, 0.5));
+        raw.add(new Point2D(0.5, 0));
+        raw.add(new Point2D(0.5, 1));
+        raw.add(new Point2D(0, v));
+        raw.add(new Point2D(1, v));
+        raw.add(new Point2D(u, 0));
+        raw.add(new Point2D(u, 1));
+        raw.add(node.anchorFor(otherCenter, otherCenter, grid));
+        List<Point2D> unique = new ArrayList<>();
+        for (Point2D rawAnchor : raw) {
+            Point2D anchor = node.snapAnchor(rawAnchor, grid);
+            boolean duplicate = false;
+            for (Point2D kept : unique) {
+                if (Math.abs(anchor.getX() - kept.getX()) < 0.02 && Math.abs(anchor.getY() - kept.getY()) < 0.02) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) {
+                unique.add(anchor);
+            }
+        }
+        return unique;
+    }
+
+    private static double clampAnchor(double value) {
+        return Math.max(0.03, Math.min(0.97, value));
+    }
+
     /** Включает инструмент добавления (или выключает все) и подсвечивает его кнопку. */
     private void setTool(String type, Button button) {
         if (activeButton != null) {
-            activeButton.setStyle(null);
+            activeButton.getStyleClass().remove(ACTIVE_TOOL_CLASS);
         }
         selectedType = type;
         activeButton = button;
         addMode = !"none".equals(type);
         if (activeButton != null) {
-            activeButton.setStyle(ACTIVE_TOOL_STYLE);
+            activeButton.getStyleClass().add(ACTIVE_TOOL_CLASS);
         }
         canvasPane.setCursor(addMode ? Cursor.CROSSHAIR : Cursor.DEFAULT);
 
         if (!addMode) {
             view.cancelLink();
-            hintLabel.setText(DEFAULT_HINT);
+            showHint(DEFAULT_HINT);
         } else if (ShapesFactory.isConnectorType(type)) {
-            hintLabel.setText("Проведите связь «" + type + "» мышью от начала к концу. Esc — отмена.");
+            showHint("Проведите связь «" + type + "» мышью от начала к концу. Esc — отмена.");
         } else {
-            hintLabel.setText("Щёлкните на холсте, чтобы добавить «" + type + "». Esc — отмена.");
+            showHint("Щёлкните на холсте, чтобы добавить «" + type + "». Esc — отмена.");
         }
+    }
+
+    /** Показывает сообщение в строке подсказки с коротким плавным появлением. */
+    private void showHint(String text) {
+        if (text == null) {
+            text = "";
+        }
+        boolean changed = !text.equals(hintLabel.getText());
+        hintLabel.setText(text);
+        if (changed && hintLabel.getScene() != null) {
+            hintLabel.setOpacity(0);
+            FadeTransition fade = new FadeTransition(Duration.millis(180), hintLabel);
+            fade.setFromValue(0);
+            fade.setToValue(1);
+            TranslateTransition slide = new TranslateTransition(Duration.millis(180), hintLabel);
+            slide.setFromX(10);
+            slide.setToX(0);
+            new ParallelTransition(fade, slide).play();
+        }
+    }
+
+    /** Переключает светлую и тёмную темы оформления. */
+    @FXML
+    private void onThemeClicked(ActionEvent event) {
+        darkTheme = !darkTheme;
+        applyTheme();
+        saveDarkTheme();
+        updateCanvas();
+    }
+
+    private void applyTheme() {
+        CanvasPalette.setDark(darkTheme);
+        if (MainPane != null) {
+            MainPane.getStyleClass().removeAll(THEME_LIGHT, THEME_DARK);
+            MainPane.getStyleClass().add(darkTheme ? THEME_DARK : THEME_LIGHT);
+        }
+        if (themeButton != null) {
+            themeButton.setText(darkTheme ? "Светлая тема" : "Тёмная тема");
+        }
+    }
+
+    private static boolean readDarkTheme() {
+        try {
+            return PREFS.getBoolean("darkTheme", false);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private void saveDarkTheme() {
+        try {
+            PREFS.putBoolean("darkTheme", darkTheme);
+        } catch (RuntimeException e) {
+            // настройка темы не сохраняется — тема всё равно уже применена
+        }
+    }
+
+    /** Сдвигает выбранный узел стрелкой клавиатуры на шаг сетки (или на 1 px, если сетка выключена). */
+    private boolean nudgeSelected(KeyCode code) {
+        double step = view.getGridSize() > 1 ? view.getGridSize() : 1;
+        double dx = 0, dy = 0;
+        switch (code) {
+            case LEFT -> dx = -step;
+            case RIGHT -> dx = step;
+            case UP -> dy = -step;
+            case DOWN -> dy = step;
+            default -> {
+                return false;
+            }
+        }
+        List<DiagramElement> selected = view.getSelectedElements();
+        if (selected.isEmpty()) {
+            return false;
+        }
+        if (selected.size() == 1 && selected.get(0) instanceof DiagramNode node) {
+            controller.moveElement(node, node.getPosition().add(dx, dy));
+            updateCanvas();
+            view.select(node);
+            return true;
+        }
+        return view.nudgeSelection(dx, dy);
+    }
+
+    /** Подсказки на кнопках нижней панели и на кнопках масштаба. */
+    private void initActionTooltips() {
+        for (Node node : MainPane.lookupAll(".button")) {
+            if (node instanceof Button b && b.getTooltip() == null && b.getText() != null) {
+                String tip = switch (b.getText()) {
+                    case "Сохранить" -> "Сохранить схему в файл .dia (Ctrl+S)";
+                    case "Загрузить" -> "Открыть сохранённую схему .dia (Ctrl+O)";
+                    case "Импорт…" -> "Импортировать схему draw.io, модель записки или Mermaid";
+                    case "Упорядочить" -> "Автоматически расставить блоки, связи и подписи по требованиям";
+                    case "Создать" -> "Создать новую пустую диаграмму";
+                    case "Экспорт в .png" -> "Сохранить схему в рисунок PNG";
+                    case "Удалить" -> "Удалить выбранный элемент (Delete)";
+                    case "Отменить" -> "Отменить последнее действие (Ctrl+Z)";
+                    case "Вернуть" -> "Повторить отменённое действие (Ctrl+Y)";
+                    case "−" -> "Уменьшить масштаб (Ctrl+−)";
+                    case "+" -> "Увеличить масштаб (Ctrl++)";
+                    case "1:1" -> "Масштаб 100% (Ctrl+0)";
+                    default -> null;
+                };
+                if (tip != null) {
+                    b.setTooltip(new Tooltip(tip));
+                }
+            }
+        }
+    }
+
+    /** Заголовок окна: имя открытой схемы, если оно задано. */
+    private void updateWindowTitle() {
+        if (MainPane == null || MainPane.getScene() == null) {
+            return;
+        }
+        if (MainPane.getScene().getWindow() instanceof javafx.stage.Stage stage) {
+            String name = controller.getModel().getName();
+            boolean unnamed = name == null || name.isBlank() || name.equals("unnamed") || name.equals("unnammed");
+            stage.setTitle(unnamed ? "Demo Diagram Editor" : "Demo Diagram Editor — " + name);
+        }
+    }
+
+    /** Завершает серию правок панели: следующие изменения снова начнут отдельный шаг отмены. */
+    private void endPanelSession() {
+        livePanelCoalesced = false;
+    }
+
+    /** Заглушка панели параметров, когда ни один элемент не выбран: подсказка и состав схемы. */
+    private void showPropertiesPlaceholder() {
+        endPanelSession();
+        int nodes = 0, links = 0;
+        if (controller != null) {
+            for (DiagramElement element : controller.getModel().getElements()) {
+                if (element instanceof DiagramNode) {
+                    nodes++;
+                } else {
+                    links++;
+                }
+            }
+        }
+        Label title = new Label("Элемент не выбран");
+        title.getStyleClass().add("section-title");
+        Label hint = new Label("Щёлкните по фигуре или связи на холсте, чтобы изменить её параметры.");
+        hint.setWrapText(true);
+        hint.setOpacity(0.65);
+        Label stats = new Label("На схеме: фигур — " + nodes + ", связей — " + links + ".");
+        stats.setOpacity(0.65);
+        VBox box = new VBox(6, title, hint, stats);
+        box.setPadding(new Insets(8));
+        propertiesPane.setContent(box);
+    }
+
+    /** Масштабирование кнопками и с клавиатуры: опорная точка — центр видимой области. */
+    private void zoomAtCenter(double newZoom) {
+        double viewportW = canvasScroll.getViewportBounds().getWidth();
+        double viewportH = canvasScroll.getViewportBounds().getHeight();
+        if (viewportW <= 0 || viewportH <= 0) {
+            return;
+        }
+        Point2D center = canvasScroll.localToScene(viewportW / 2, viewportH / 2);
+        applyZoomAt(newZoom, center.getX(), center.getY());
+    }
+
+    @FXML
+    private void onZoomInClicked(ActionEvent event) {
+        zoomAtCenter(zoom * zoomFactor);
+    }
+
+    @FXML
+    private void onZoomOutClicked(ActionEvent event) {
+        zoomAtCenter(zoom / zoomFactor);
+    }
+
+    @FXML
+    private void onZoomResetClicked(ActionEvent event) {
+        zoomAtCenter(1.0);
+    }
+
+    /** Меняет масштаб, сохраняя точку холста под курсором (sceneX, sceneY) на месте. */
+    private void applyZoomAt(double newZoom, double sceneX, double sceneY) {
+        newZoom = Math.max(0.1, Math.min(10, newZoom));
+        double oldZoom = zoom;
+        if (Math.abs(newZoom - oldZoom) < 1e-9) {
+            return;
+        }
+        zoom = newZoom;
+        autoCenter = false;                 // масштаб выбран вручную: при смене размера окна вид не перестраивается
+        Point2D pivot = canvasPane.sceneToLocal(sceneX, sceneY);
+        // прежняя прокрутка в пикселях содержимого — до того, как область прокрутки поменяет размер
+        double viewportW = canvasScroll.getViewportBounds().getWidth();
+        double viewportH = canvasScroll.getViewportBounds().getHeight();
+        double hOldMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * oldZoom - viewportW);
+        double vOldMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * oldZoom - viewportH);
+        double scrollLeftOld = canvasScroll.getHvalue() * hOldMax;
+        double scrollTopOld = canvasScroll.getVvalue() * vOldMax;
+        applyZoom();
+        canvasScroll.layout();              // новый размер области прокрутки применяется до пересчёта позиции
+        double hNewMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * zoom - viewportW);
+        double vNewMax = Math.max(0, 2 * CANVAS_PAD + CANVAS_SIZE * zoom - viewportH);
+        // прокрутка сдвигается так, чтобы точка диаграммы под курсором осталась на месте
+        double scrollLeft = scrollLeftOld + pivot.getX() * (zoom - oldZoom);
+        double scrollTop = scrollTopOld + pivot.getY() * (zoom - oldZoom);
+        if (hNewMax > 0) {
+            canvasScroll.setHvalue(Math.max(0, Math.min(1, scrollLeft / hNewMax)));
+        }
+        if (vNewMax > 0) {
+            canvasScroll.setVvalue(Math.max(0, Math.min(1, scrollTop / vNewMax)));
+        }
+        canvasScroll.layout();              // прокрутка применяется сразу, без ожидания следующего кадра
     }
 
     private void initFontControls() {
@@ -687,28 +1398,330 @@ public class MainController implements CanvasListener {
         }
         zoomScale.setX(zoom);
         zoomScale.setY(zoom);
+        if (view != null) {
+            view.setZoom(zoom);         // зона захвата связей остаётся постоянной на экране
+        }
         if (canvasHost != null) {
             canvasHost.setPrefWidth(2 * CANVAS_PAD + CANVAS_SIZE * zoom);
             canvasHost.setPrefHeight(2 * CANVAS_PAD + CANVAS_SIZE * zoom);
+        }
+        if (zoomLabel != null) {
+            zoomLabel.setText(Math.round(zoom * 100) + "%");
         }
     }
 
     private void updateCanvas() {
         view.render(canvasPane, controller.getModel().getElements());
+        updateWindowTitle();
+        if (undoButton != null) {
+            undoButton.setDisable(controller.isUndoEmpty());
+        }
+        if (redoButton != null) {
+            redoButton.setDisable(controller.isRedoEmpty());
+        }
+        if (lastSelected == null && !view.hasSelection() && propertiesPane != null) {
+            showPropertiesPlaceholder();
+        }
+    }
+
+
+    // ------------------------------------------------------------------ буфер обмена и контекстное меню
+
+    private void beginMiddlePan(MouseEvent e) {
+        middlePanning = true;
+        panSceneX = e.getSceneX();
+        panSceneY = e.getSceneY();
+        panH = canvasScroll.getHvalue();
+        panV = canvasScroll.getVvalue();
+        canvasPane.setCursor(Cursor.CLOSED_HAND);
+    }
+
+    private void updateMiddlePan(MouseEvent e) {
+        double dx = e.getSceneX() - panSceneX;
+        double dy = e.getSceneY() - panSceneY;
+        double viewportW = canvasScroll.getViewportBounds().getWidth();
+        double viewportH = canvasScroll.getViewportBounds().getHeight();
+        double hMax = 2 * CANVAS_PAD + CANVAS_SIZE * zoom - viewportW;
+        double vMax = 2 * CANVAS_PAD + CANVAS_SIZE * zoom - viewportH;
+        if (hMax > 0) {
+            canvasScroll.setHvalue(Math.max(0, Math.min(1, panH - dx / hMax)));
+        }
+        if (vMax > 0) {
+            canvasScroll.setVvalue(Math.max(0, Math.min(1, panV - dy / vMax)));
+        }
+    }
+
+    private void initCanvasContextMenu() {
+        canvasMenu = new ContextMenu();
+        canvasMenu.setOnShowing(e -> applyMenuTheme());
+        canvasPane.addEventFilter(ContextMenuEvent.CONTEXT_MENU_REQUESTED, this::showCanvasContextMenu);
+        // левый щелчок в любом месте холста закрывает открытое контекстное меню
+        canvasPane.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
+            if (e.getButton() == MouseButton.PRIMARY && canvasMenu != null && canvasMenu.isShowing()) {
+                canvasMenu.hide();
+            }
+        });
+    }
+
+    private void applyMenuTheme() {
+        if (canvasMenu == null || canvasMenu.getScene() == null) {
+            return;
+        }
+        java.net.URL css = MainController.class.getResource("/qfox/diagrameditor/app.css");
+        if (css != null && !canvasMenu.getScene().getStylesheets().contains(css.toExternalForm())) {
+            canvasMenu.getScene().getStylesheets().add(css.toExternalForm());
+        }
+        Node root = canvasMenu.getScene().getRoot();
+        root.getStyleClass().removeAll(THEME_LIGHT, THEME_DARK);
+        root.getStyleClass().add(darkTheme ? THEME_DARK : THEME_LIGHT);
+    }
+
+    private void showCanvasContextMenu(ContextMenuEvent e) {
+        if (canvasMenu == null) {
+            return;
+        }
+        if (view != null && (view.consumeContextMenuSuppression() || view.isCanvasMarkerTarget(e.getTarget()))) {
+            if (canvasMenu.isShowing()) {
+                canvasMenu.hide();
+            }
+            e.consume();
+            return;                         // по маркерам и точкам излома меню не открывается
+        }
+        DiagramElement clicked = elementForTarget(e.getTarget());
+        List<MenuItem> items = new ArrayList<>();
+        if (clicked != null) {
+            if (!view.getSelectedElements().contains(clicked)) {
+                view.select(clicked);
+            }
+            boolean multiple = view.getSelectedElements().size() > 1;
+            MenuItem copy = new MenuItem("Скопировать");
+            copy.setOnAction(ev -> copySelection());
+            MenuItem cut = new MenuItem("Вырезать");
+            cut.setOnAction(ev -> cutSelection());
+            MenuItem delete = new MenuItem("Удалить");
+            delete.setOnAction(ev -> deleteSelection());
+            items.add(copy);
+            items.add(cut);
+            items.add(delete);
+            if (multiple) {
+                MenuItem saveScheme = new MenuItem("Сохранить как схему…");
+                saveScheme.setOnAction(ev -> saveSelectionAsDiagram());
+                items.add(saveScheme);
+            }
+            items.add(new SeparatorMenuItem());
+            MenuItem selectAll = new MenuItem("Выбрать всё");
+            selectAll.setOnAction(ev -> selectAllElements());
+            items.add(selectAll);
+            items.add(new SeparatorMenuItem());
+            items.add(undoMenuItem());
+            items.add(redoMenuItem());
+        } else {
+            if (e.getTarget() != canvasPane) {
+                return;                     // правый щелчок по маркерам выделения не открывает меню
+            }
+            MenuItem paste = new MenuItem("Вставить");
+            paste.setDisable(clipboard.isEmpty());
+            paste.setOnAction(ev -> pasteClipboard());
+            MenuItem selectAll = new MenuItem("Выбрать всё");
+            selectAll.setOnAction(ev -> selectAllElements());
+            MenuItem clear = new MenuItem("Снять выделение");
+            clear.setDisable(!view.hasSelection());
+            clear.setOnAction(ev -> view.unselect());
+            items.add(paste);
+            items.add(selectAll);
+            items.add(clear);
+            items.add(new SeparatorMenuItem());
+            items.add(undoMenuItem());
+            items.add(redoMenuItem());
+            items.add(new SeparatorMenuItem());
+            MenuItem export = new MenuItem("Экспорт в PNG…");
+            export.setOnAction(ev -> onExportClicked(null));
+            items.add(export);
+        }
+        canvasMenu.getItems().setAll(items);
+        canvasMenu.show(canvasPane, e.getScreenX(), e.getScreenY());
+        e.consume();
+    }
+
+    private MenuItem undoMenuItem() {
+        MenuItem undo = new MenuItem("Отменить");
+        undo.setDisable(controller.isUndoEmpty());
+        undo.setOnAction(ev -> onUndoClicked(null));
+        return undo;
+    }
+
+    private MenuItem redoMenuItem() {
+        MenuItem redo = new MenuItem("Повторить");
+        redo.setDisable(controller.isRedoEmpty());
+        redo.setOnAction(ev -> onRedoClicked(null));
+        return redo;
+    }
+
+    private DiagramElement elementForTarget(Object target) {
+        if (!(target instanceof Node node)) {
+            return null;
+        }
+        Node current = node;
+        while (current != null && current != canvasPane) {
+            Object data = current.getUserData();
+            if (data instanceof DiagramElement element && controller.getModel().getElements().contains(element)) {
+                return element;
+            }
+            current = current.getParent();
+        }
+        return null;
+    }
+
+    private void selectAllElements() {
+        List<DiagramElement> all = new ArrayList<>(controller.getModel().getElements());
+        if (all.isEmpty()) {
+            view.unselect();
+        } else {
+            view.selectMultiple(all);
+        }
+    }
+
+    private void copySelection() {
+        List<DiagramElement> selected = view.getSelectedElements();
+        if (selected.isEmpty()) {
+            return;
+        }
+        clipboard.clear();
+        clipboard.addAll(cloneElements(selected, Point2D.ZERO));
+        pasteCount = 0;
+        showHint("Скопировано элементов: " + selected.size() + ".");
+    }
+
+    private void cutSelection() {
+        List<DiagramElement> selected = view.getSelectedElements();
+        if (selected.isEmpty()) {
+            return;
+        }
+        clipboard.clear();
+        clipboard.addAll(cloneElements(selected, Point2D.ZERO));
+        pasteCount = 0;
+        if (selected.size() > 1) {
+            controller.removeElements(selected);
+        } else {
+            controller.removeElement(selected.get(0));
+        }
+        updateCanvas();
+        view.unselect();
+        showHint("Вырезано элементов: " + selected.size() + ".");
+    }
+
+    private void pasteClipboard() {
+        if (clipboard.isEmpty()) {
+            return;
+        }
+        double step = view.getGridSize() > 1 ? view.getGridSize() : 24;
+        pasteCount++;
+        Point2D offset = new Point2D(step * pasteCount, step * pasteCount);
+        List<DiagramElement> pasted = cloneElements(clipboard, offset);
+        controller.addElements(pasted);
+        updateCanvas();
+        view.selectMultiple(pasted);
+        showHint("Вставлено элементов: " + pasted.size() + ".");
+    }
+
+    /** Копирует элементы (узлы и связи между ними) со сдвигом; связи сохраняют привязку к скопированным узлам. */
+    private List<DiagramElement> cloneElements(List<DiagramElement> source, Point2D offset) {
+        Map<DiagramNode, DiagramNode> nodeMap = new IdentityHashMap<>();
+        List<DiagramElement> result = new ArrayList<>();
+        for (DiagramElement element : source) {
+            if (element instanceof DiagramNode node) {
+                DiagramNode copy = new DiagramNode(node.getType(), node.getPosition().add(offset));
+                copy.setSize(node.getSize());
+                copy.setTexts(node.getTexts());
+                copy.setTextStyle(node.isBold(), node.isItalic());
+                nodeMap.put(node, copy);
+                result.add(copy);
+            }
+        }
+        for (DiagramElement element : source) {
+            if (element instanceof DiagramConnector dc) {
+                Point2D start = dc.startPoint().add(offset);
+                Point2D end = dc.endPoint().add(offset);
+                DiagramConnector copy = new DiagramConnector(dc.getType(), start, end);
+                copy.setTexts(dc.getTexts());
+                copy.setOrthogonalOverride(dc.getOrthogonalOverride());
+                for (Point2D point : dc.getPoints()) {
+                    copy.addPoint(point.add(offset));
+                }
+                for (int i = 0; i < 3; i++) {
+                    copy.setLabelOffset(i, dc.getLabelOffset(i));
+                }
+                if (dc.getFromElement() instanceof DiagramNode from && nodeMap.containsKey(from)) {
+                    copy.attachFrom(nodeMap.get(from), dc.getFromAnchor());
+                } else {
+                    copy.detachFrom(start);
+                }
+                if (dc.getToElement() instanceof DiagramNode to && nodeMap.containsKey(to)) {
+                    copy.attachTo(nodeMap.get(to), dc.getToAnchor());
+                } else {
+                    copy.detachTo(end);
+                }
+                result.add(copy);
+            }
+        }
+        return result;
+    }
+
+    /** Снимок выделенных элементов как отдельной схемы (для пункта «Сохранить как схему…»). */
+    private Memento mementoForSelection(List<DiagramElement> selected) {
+        qfox.diagrameditor.elements.Diagram fragment = new qfox.diagrameditor.elements.Diagram("фрагмент");
+        fragment.setFont(controller.getModel().getFontName(), controller.getModel().getFontSize());
+        for (DiagramElement element : selected) {
+            fragment.addElement(element);
+        }
+        return fragment.createMemento();
+    }
+
+    private void saveSelectionAsDiagram() {
+        List<DiagramElement> selected = view.getSelectedElements();
+        if (selected.isEmpty()) {
+            return;
+        }
+        Memento memento = mementoForSelection(selected);
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Сохранить выделение как схему");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Diagram files (*.dia)", "*.dia"));
+        File dir = lastDirectory();
+        if (dir != null) {
+            chooser.setInitialDirectory(dir);
+        }
+        File file = chooser.showSaveDialog(MainPane.getScene().getWindow());
+        if (file != null) {
+            rememberDirectory(file);
+            try {
+                new HistoryManager().saveToFile(memento, file);
+                showHint("Фрагмент сохранён как схема: " + file.getName());
+            } catch (IOException ex) {
+                showErrorAlert("Сохранение схемы", "Не удалось сохранить файл", ex);
+            }
+        }
     }
 
     public void showProperties(DiagramElement element) {
+        endPanelSession();
         VBox content = new VBox(5);
         content.setPadding(new Insets(5));
         String type = element.getType();
-        content.getChildren().add(new Label(ShapesFactory.isConnectorType(type) ? "Связь: " + type : "Элемент: " + type));
+        Label titleLabel = new Label(ShapesFactory.isConnectorType(type) ? "Связь: " + type : "Элемент: " + type);
+        titleLabel.getStyleClass().add("section-title");
+        content.getChildren().add(titleLabel);
 
-        boolean isNode = element instanceof DiagramNode;
-        Point2D pos = element.getPosition(), size = element.getSize();
-        TextField xField = isNode ? numberField(pos.getX()) : null;
-        TextField yField = isNode ? numberField(pos.getY()) : null;
-        TextField widthField = isNode ? numberField(size.getX()) : null;
-        TextField heightField = isNode ? numberField(size.getY()) : null;
+        final boolean isNode = element instanceof DiagramNode;
+        final Point2D basePos = element.getPosition();
+        final Point2D baseSize = element.getSize();
+        final String[] baseTexts = element.getTexts().clone();
+        final DiagramNode node = isNode ? (DiagramNode) element : null;
+        final Boolean baseBold = node != null ? node.isBold() : null;
+        final Boolean baseItalic = node != null ? node.isItalic() : null;
+        TextField xField = isNode ? numberField(basePos.getX()) : null;
+        TextField yField = isNode ? numberField(basePos.getY()) : null;
+        TextField widthField = isNode ? numberField(baseSize.getX()) : null;
+        TextField heightField = isNode ? numberField(baseSize.getY()) : null;
 
         if (isNode) {
             content.getChildren().add(new Label("Позиция:"));
@@ -717,36 +1730,37 @@ public class MainController implements CanvasListener {
             content.getChildren().add(fieldsRow("Ш:", widthField, "В:", heightField));
         }
 
-        Button applyBtn = new Button("Применить");
-        String[] texts = element.getTexts();
+        final DiagramConnector connector = element instanceof DiagramConnector dc ? dc : null;
+        final CheckBox straightBox;
+        if (connector != null) {
+            straightBox = new CheckBox("Прямая связь");
+            straightBox.setSelected(!connector.isOrthogonal());
+            straightBox.setTooltip(new Tooltip("Рисовать связь прямой линией между концами вместо ортогональной прокладки"));
+            content.getChildren().add(straightBox);
+        } else {
+            straightBox = null;
+        }
+
         String[] names = ShapesFactory.textNames(type);
-        TextArea[] areas = new TextArea[texts.length];
-        for (int i = 0; i < texts.length; i++) {
+        TextArea[] areas = new TextArea[baseTexts.length];
+        for (int i = 0; i < baseTexts.length; i++) {
             content.getChildren().add(new Label(i < names.length ? names[i] : "Текст"));
-            TextArea area = new TextArea(texts[i]);
+            TextArea area = new TextArea(baseTexts[i]);
             area.setWrapText(true);
             area.setPrefRowCount(2);
-            // Enter переводит строку, Ctrl+Enter применяет изменения
-            area.addEventFilter(KeyEvent.KEY_PRESSED, ev -> {
-                if (ev.isControlDown() && ev.getCode() == KeyCode.ENTER) {
-                    applyBtn.fire();
-                    ev.consume();
-                }
-            });
             areas[i] = area;
             content.getChildren().add(area);
         }
         firstText = areas.length > 0 ? areas[0] : null;
 
         // начертание текстов узла (у элемента без текстов выбирать нечего)
-        DiagramNode node = isNode ? (DiagramNode) element : null;
         final CheckBox boldBox, italicBox;
         if (node != null && areas.length > 0) {
             content.getChildren().add(new Label("Начертание текста:"));
             boldBox = new CheckBox("Жирный");
             italicBox = new CheckBox("Курсив");
-            boldBox.setSelected(node.isBold());
-            italicBox.setSelected(node.isItalic());
+            boldBox.setSelected(baseBold);
+            italicBox.setSelected(baseItalic);
             boldBox.setTooltip(new Tooltip("Жирное начертание всех надписей элемента"));
             italicBox.setTooltip(new Tooltip("Курсивное начертание всех надписей элемента"));
             content.getChildren().add(new HBox(12, boldBox, italicBox));
@@ -754,48 +1768,146 @@ public class MainController implements CanvasListener {
             boldBox = italicBox = null;
         }
 
-        applyBtn.setOnAction(ev -> {
+        final boolean[] panelUpdating = {false};
+        final Runnable apply = () -> {
+            if (panelUpdating[0]) {
+                return;
+            }
             Point2D newPos = null, newSize = null;
             if (isNode) {
                 Double x = parseNumber(xField.getText()), y = parseNumber(yField.getText());
                 Double w = parseNumber(widthField.getText()), h = parseNumber(heightField.getText());
-                if (x != null && y != null && (x != pos.getX() || y != pos.getY())) {
+                if (x != null && y != null && (x != basePos.getX() || y != basePos.getY())) {
                     newPos = new Point2D(x, y);
                 }
-                if (w != null && h != null && w > 0 && h > 0 && (w != size.getX() || h != size.getY())) {
+                if (w != null && h != null && w > 0 && h > 0
+                        && (w != baseSize.getX() || h != baseSize.getY())) {
                     newSize = new Point2D(w, h);
                 }
             }
 
             String[] newTexts = null;
             for (int i = 0; i < areas.length; i++) {
-                if (!areas[i].getText().equals(texts[i])) {
-                    newTexts = newTexts == null ? texts.clone() : newTexts;
+                if (!areas[i].getText().equals(baseTexts[i])) {
+                    newTexts = newTexts == null ? baseTexts.clone() : newTexts;
                     newTexts[i] = areas[i].getText();
                 }
             }
 
-            Boolean newBold = null, newItalic = null;          // меняется только то начертание, у которого сняли или поставили флажок
+            Boolean newBold = null, newItalic = null;
             if (node != null && boldBox != null) {
-                if (boldBox.isSelected() != node.isBold()) {
+                if (boldBox.isSelected() != baseBold) {
                     newBold = boldBox.isSelected();
                 }
-                if (italicBox.isSelected() != node.isItalic()) {
+                if (italicBox.isSelected() != baseItalic) {
                     newItalic = italicBox.isSelected();
                 }
             }
 
-            controller.updateElement(element, newPos, newSize, newTexts, newBold, newItalic);
+            boolean elementChanges = newPos != null || newSize != null || newTexts != null
+                    || newBold != null || newItalic != null;
+            boolean straightChange = false;
+            if (connector != null && straightBox != null) {
+                boolean wantOrthogonal = !straightBox.isSelected();
+                straightChange = wantOrthogonal != connector.isOrthogonal();
+            }
+            if (!elementChanges && !straightChange) {
+                return;
+            }
+            if (elementChanges) {
+                controller.updateElementLive(element, newPos, newSize, newTexts,
+                        newBold, newItalic, livePanelCoalesced);
+                livePanelCoalesced = true;
+            }
+            if (straightChange) {
+                controller.setConnectorOrthogonal(connector, !straightBox.isSelected());
+            }
             updateCanvas();
-        });
+            if (node != null && widthField != null && heightField != null) {
+                Double shownW = parseNumber(widthField.getText()), shownH = parseNumber(heightField.getText());
+                panelUpdating[0] = true;
+                try {
+                    if (shownW != null && Math.abs(shownW - node.getSize().getX()) > 0.05
+                            && !widthField.isFocused()) {
+                        widthField.setText(formatNumber(node.getSize().getX()));
+                    }
+                    if (shownH != null && Math.abs(shownH - node.getSize().getY()) > 0.05
+                            && !heightField.isFocused()) {
+                        heightField.setText(formatNumber(node.getSize().getY()));
+                    }
+                } finally {
+                    panelUpdating[0] = false;
+                }
+            }
+        };
 
-        content.getChildren().add(applyBtn);
+        if (xField != null) {
+            xField.textProperty().addListener((obs, oldText, newText) -> apply.run());
+            yField.textProperty().addListener((obs, oldText, newText) -> apply.run());
+            widthField.textProperty().addListener((obs, oldText, newText) -> apply.run());
+            heightField.textProperty().addListener((obs, oldText, newText) -> apply.run());
+        }
+        for (TextArea area : areas) {
+            area.addEventFilter(KeyEvent.KEY_PRESSED, ev -> {
+                if (ev.isControlDown() && ev.getCode() == KeyCode.ENTER) {
+                    apply.run();
+                    ev.consume();
+                }
+            });
+            area.textProperty().addListener((obs, oldText, newText) -> apply.run());
+        }
+        if (boldBox != null) {
+            boldBox.selectedProperty().addListener((obs, was, now) -> apply.run());
+            italicBox.selectedProperty().addListener((obs, was, now) -> apply.run());
+        }
+        if (straightBox != null) {
+            straightBox.selectedProperty().addListener((obs, was, now) -> apply.run());
+        }
+
+        content.setOpacity(0);
         propertiesPane.setContent(content);
+        FadeTransition fade = new FadeTransition(Duration.millis(140), content);
+        fade.setFromValue(0);
+        fade.setToValue(1);
+        fade.play();
+    }
+
+    /** Панель параметров при групповом выделении: состав группы и подсказка о переносе. */
+    private void showMultiSelection(List<DiagramElement> selected) {
+        endPanelSession();
+        int nodes = 0, links = 0;
+        for (DiagramElement element : selected) {
+            if (element instanceof DiagramNode) {
+                nodes++;
+            } else {
+                links++;
+            }
+        }
+        Label title = new Label("Выбрано элементов: " + selected.size());
+        title.getStyleClass().add("section-title");
+        Label counts = new Label("Фигур — " + nodes + ", связей — " + links + ".");
+        counts.setOpacity(0.75);
+        Label hint = new Label("Перетащите любой выделенный блок, чтобы переместить всю группу. "
+                + "Delete — удалить выбранное, Esc или щелчок по пустому месту — снять выделение.");
+        hint.setWrapText(true);
+        hint.setOpacity(0.65);
+        VBox box = new VBox(6, title, counts, hint);
+        box.setPadding(new Insets(8));
+        box.setOpacity(0);
+        propertiesPane.setContent(box);
+        FadeTransition fade = new FadeTransition(Duration.millis(140), box);
+        fade.setFromValue(0);
+        fade.setToValue(1);
+        fade.play();
     }
 
     private static TextField numberField(double value) {
-        TextField field = new TextField(Double.isFinite(value) ? String.valueOf(Math.round(value * 10) / 10.0) : "0");
+        TextField field = new TextField(formatNumber(value));
         return field;
+    }
+
+    private static String formatNumber(double value) {
+        return String.valueOf(Double.isFinite(value) ? Math.round(value * 10) / 10.0 : 0);
     }
 
     private static HBox fieldsRow(String firstCaption, TextField first, String secondCaption, TextField second) {
@@ -825,26 +1937,40 @@ public class MainController implements CanvasListener {
     }
 
     @Override
+    public void onElementsSelected(List<DiagramElement> elements) {
+        lastSelected = null;
+        firstText = null;
+        showMultiSelection(elements);
+    }
+
+    @Override
     public void onElementUnselected() {
         lastSelected = null;
         firstText = null;
-        propertiesPane.setContent(null);
+        showPropertiesPlaceholder();
     }
 
     @Override
     public void onElementDoubleClicked(DiagramElement element) {
-        // двойной щелчок по элементу открывает редактирование его текста
-        Platform.runLater(() -> {
-            if (firstText != null) {
-                firstText.requestFocus();
-                firstText.selectAll();
-            }
-        });
+        // текст блока теперь редактируется прямо на холсте; панель параметров остаётся синхронной
+        if (lastSelected == element) {
+            showProperties(element);
+        }
     }
 
     @Override
     public void onElementMoveFinished(DiagramElement element, Point2D newPos) {
         controller.moveElement(element, newPos);
+        updateCanvas();
+        if (lastSelected == element) {
+            showProperties(element);
+        }
+    }
+
+    @Override
+    public void onElementsMoved(List<DiagramElement> elements, Map<DiagramNode, Point2D> newPositions,
+                                Map<DiagramConnector, ConnectorState> newStates) {
+        controller.moveElements(elements, newPositions, newStates);
         updateCanvas();
     }
 
@@ -852,12 +1978,18 @@ public class MainController implements CanvasListener {
     public void onElementResized(DiagramElement element, Point2D newSize) {
         controller.resizeElement(element, newSize);
         updateCanvas();
+        if (lastSelected == element) {
+            showProperties(element);
+        }
     }
 
     @Override
     public void onElementUpdated(DiagramElement element, Point2D newPos, Point2D newSize, String[] newTexts) {
         controller.updateElement(element, newPos, newSize, newTexts);
         updateCanvas();
+        if (lastSelected == element) {
+            showProperties(element);
+        }
     }
 
     @Override

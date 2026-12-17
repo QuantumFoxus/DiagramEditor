@@ -31,9 +31,9 @@ public class DiamondShape extends RectangleShape {
                 centerX, pos.getY() + globalPos.getY() + size.getY(),
                 pos.getX() + globalPos.getX(), centerY
         );
-        diamond.setFill(Color.WHITE);
+        diamond.setFill(CanvasPalette.surface());
         if (hasStroke == true) {
-            diamond.setStroke(Color.BLACK);
+            diamond.setStroke(CanvasPalette.ink());
         } else {
             diamond.setStroke(null);
         }

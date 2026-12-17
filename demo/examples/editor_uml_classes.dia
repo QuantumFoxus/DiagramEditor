@@ -1,0 +1,4093 @@
+{
+  "name": "editor_uml_classes",
+  "elementsData": [
+    {
+      "type": "UML Class 2 fields",
+      "posX": 64.0,
+      "posY": 320.0,
+      "sizeX": 320.0,
+      "sizeY": 288.0,
+      "texts": [
+        "«app» App : Application",
+        "- scene: Scene {static}",
+        "+ start(stage: Stage)\n+ main(args: String[])\n- exportAndExit(controller, params)\n- importAndExit(controller, params)\n- checkAndExit(controller, params)\n- arrangeAndExit(controller, params)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 544.0,
+      "posY": 320.0,
+      "sizeX": 320.0,
+      "sizeY": 512.0,
+      "texts": [
+        "«app» MainController : CanvasListener",
+        "- controller: DiagramController\n- view: CanvasView\n- darkTheme: boolean\n- zoom: double\n- addMode: boolean\n- selectedType: String\n- clipboard: List<DiagramElement>",
+        "+ initialize()\n+ updateCanvas()\n+ showProperties(el: DiagramElement)\n+ openFile(file: File)\n+ importFile(file: File): Memento\n+ exportPng(file: File, scale: double)\n+ arrangeCurrent(): List<Issue>\n+ zoomAtCenter(newZoom: double)\n+ onElementSelected(el)\n+ onElementsSelected(els)\n+ onElementsMoved(...)\n+ onConnectorEdited(...)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 64.0,
+      "posY": 928.0,
+      "sizeX": 384.0,
+      "sizeY": 448.0,
+      "texts": [
+        "«interface» CanvasListener",
+        "",
+        "+ onElementSelected(el: DiagramElement)\n+ onElementsSelected(els: List<DiagramElement>)\n+ onElementUnselected()\n+ onElementDoubleClicked(el)\n+ onElementMoveFinished(el, pos: Point2D)\n+ onElementsMoved(...)\n+ onElementResized(el, size: Point2D)\n+ onElementUpdated(...)\n+ onLinkCreated(connector)\n+ onConnectorEdited(connector, before)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 544.0,
+      "posY": 928.0,
+      "sizeX": 384.0,
+      "sizeY": 352.0,
+      "texts": [
+        "«app» CanvasView",
+        "- canvasPane: Pane\n- elements: List<DiagramElement>\n- selectedElements: Set<DiagramElement>\n- elementNodes: Map<DiagramElement, List<Node>>\n- linkLabels: Set<Node>\n- connectorHits: Set<Polyline>\n- listener: CanvasListener\n- zoom: double",
+        "+ render(pane: Pane, elements)\n+ select(el: DiagramElement)\n+ selectMultiple(elements)\n+ toggleSelection(el: DiagramElement)\n+ nudgeSelection(dx, dy)\n+ getSelectedElements(): List<DiagramElement>\n+ setZoom(z: double)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 64.0,
+      "posY": 1472.0,
+      "sizeX": 320.0,
+      "sizeY": 256.0,
+      "texts": [
+        "«app» PaletteIcons",
+        "",
+        "+ {static} forType(type: String): Node\n- nodePicture(type: String): Node\n- connectorPicture(type: String): Node\n- fit(content: Group): Node\n- textPicture(type: String): Node"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 1088.0,
+      "posY": 64.0,
+      "sizeX": 288.0,
+      "sizeY": 576.0,
+      "texts": [
+        "«controller» DiagramController",
+        "- model: Diagram\n- invoker: CommandInvoker\n- history: HistoryManager",
+        "+ addElement(type, pos)\n+ addConnector(connector)\n+ addElements(elements)\n+ moveElements(elements, ...)\n+ updateElement(element, ...)\n+ editConnector(connector, before)\n+ resizeElement(el, size)\n+ removeElements(elements)\n+ arrangeDiagram(grid)\n+ undo()\n+ redo()\n+ saveToFile(file: File)\n+ loadFromFile(file: File)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 1408.0,
+      "posY": 704.0,
+      "sizeX": 288.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«interface» Command",
+        "",
+        "+ execute()\n+ undo()"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 1504.0,
+      "posY": 64.0,
+      "sizeX": 288.0,
+      "sizeY": 288.0,
+      "texts": [
+        "«command» CommandInvoker",
+        "- undoStack: Deque<Command>\n- redoStack: Deque<Command>",
+        "+ executeCommand(command: Command)\n+ undoLast()\n+ redoLast()\n+ canUndo(): boolean\n+ canRedo(): boolean\n+ clear()"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 1088.0,
+      "posY": 800.0,
+      "sizeX": 288.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«command» AddElementCommand",
+        "- diagram: Diagram\n- element: DiagramElement",
+        "+ execute()\n+ undo()"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 1504.0,
+      "posY": 896.0,
+      "sizeX": 288.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«command» MoveElementsCommand",
+        "- elements: List<DiagramElement>\n- newPositions; newStates",
+        "+ execute()\n+ undo()"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 1088.0,
+      "posY": 1120.0,
+      "sizeX": 320.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«command» RemoveElementsCommand",
+        "- parts: List<RemoveElementCommand>",
+        "+ execute()\n+ undo()"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 1088.0,
+      "posY": 1440.0,
+      "sizeX": 288.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«command» EditConnectorCommand",
+        "- connector: DiagramConnector\n- before, after: ConnectorState",
+        "+ execute()\n+ undo()"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 1504.0,
+      "posY": 1120.0,
+      "sizeX": 288.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«command» ArrangeCommand",
+        "- diagram: Diagram\n- grid: double\n- before, after: Memento",
+        "+ execute()\n+ undo()"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 1504.0,
+      "posY": 1440.0,
+      "sizeX": 352.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«command» SetConnectorOrthogonalCommand",
+        "- connector: DiagramConnector\n- newOrthogonal: boolean",
+        "+ execute()\n+ undo()"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 2720.0,
+      "posY": 64.0,
+      "sizeX": 288.0,
+      "sizeY": 416.0,
+      "texts": [
+        "«interface» DiagramElement",
+        "",
+        "+ getType(): String\n+ getPosition(): Point2D\n+ setPosition(p: Point2D)\n+ getSize(): Point2D\n+ setSize(s: Point2D)\n+ clone(): DiagramElement\n+ getShape(): Shape[]\n+ getTexts(): String[]\n+ setTexts(texts: String[])"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 2272.0,
+      "posY": 64.0,
+      "sizeX": 320.0,
+      "sizeY": 288.0,
+      "texts": [
+        "«elements» Diagram",
+        "- name: String\n- fontName: String\n- fontSize: double\n- origin: String\n- elements: List<DiagramElement>",
+        "+ addElement(element)\n+ removeElement(element)\n+ getElements(): List<DiagramElement>\n+ setFont(name, size)\n+ createMemento(): Memento\n+ restore(memento: Memento)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 2272.0,
+      "posY": 576.0,
+      "sizeX": 352.0,
+      "sizeY": 352.0,
+      "texts": [
+        "«elements» DiagramNode : DiagramElement",
+        "- type: String\n- position: Point2D\n- size: Point2D\n- baseSize: Point2D\n- texts: String[]\n- shape: Shape[]\n- connectedElements: List<DiagramElement>\n- bold, italic: boolean",
+        "+ anchorPoint(anchor: Point2D): Point2D\n+ anchorFor(point, other): Point2D\n+ notifyConnectedElements()\n+ setTextStyle(bold, italic)\n+ getShape(): Shape[]\n+ clone(): DiagramNode"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 2720.0,
+      "posY": 576.0,
+      "sizeX": 384.0,
+      "sizeY": 480.0,
+      "texts": [
+        "«elements» DiagramConnector : DiagramElement",
+        "- type: String\n- fromElement, toElement: DiagramElement\n- fromAnchor, toAnchor: Point2D\n- fromPoint, toPoint: Point2D\n- points: List<Point2D>\n- orthogonalOverride: Boolean\n- route: List<Point2D>",
+        "+ route(): List<Point2D>\n+ startPoint(): Point2D\n+ endPoint(): Point2D\n+ attachFrom(node, anchor)\n+ attachTo(node, anchor)\n+ setPosition(pos: Point2D)\n+ setOrthogonal(b: boolean)\n+ insertPointAt(p: Point2D): int\n+ removePoint(index: int)\n+ saveState(): ConnectorState\n+ applyState(state: ConnectorState)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 2272.0,
+      "posY": 1152.0,
+      "sizeX": 288.0,
+      "sizeY": 256.0,
+      "texts": [
+        "«elements» ConnectorState",
+        "~ from, to: DiagramElement\n~ fromAnchor, toAnchor: Point2D\n~ fromPoint, toPoint: Point2D\n~ points: List<Point2D>\n~ labelOffsets: Point2D[]",
+        ""
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 2720.0,
+      "posY": 1152.0,
+      "sizeX": 320.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«elements» ConnectorTrunks",
+        "",
+        "+ {static} harmonize(diagram: Diagram)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 64.0,
+      "posY": 1888.0,
+      "sizeX": 320.0,
+      "sizeY": 288.0,
+      "texts": [
+        "«memento» Memento : Serializable",
+        "- name: String\n- elementsData: List<ElementData>\n- date: Date\n- fontName: String\n- fontSize: double\n- origin: String",
+        "+ getName(): String\n+ getElementsData(): List<ElementData>\n+ getFontName(): String\n+ getOrigin(): String"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 480.0,
+      "posY": 1888.0,
+      "sizeX": 384.0,
+      "sizeY": 288.0,
+      "texts": [
+        "«memento» Memento.ElementData : Serializable",
+        "+ type, posX, posY, sizeX, sizeY\n+ texts: String[]\n+ points: List<double[]>\n+ fromIndex, toIndex: Integer\n+ fromAnchor, toAnchor; labelOffsets\n+ bold, italic, orthogonal: Boolean",
+        ""
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 64.0,
+      "posY": 2272.0,
+      "sizeX": 288.0,
+      "sizeY": 192.0,
+      "texts": [
+        "«memento» HistoryManager",
+        "- history: Deque<Memento>",
+        "+ saveState(diagram)\n+ restorePrevious(diagram)\n+ saveToFile(memento, file)\n+ loadFromFile(file): Memento"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 480.0,
+      "posY": 2272.0,
+      "sizeX": 448.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«memento» DiagramElementFactory",
+        "",
+        "+ createNode(data: ElementData): DiagramNode\n+ createConnector(data: ElementData): DiagramConnector"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 2272.0,
+      "posY": 1568.0,
+      "sizeX": 352.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«imp» DiagramImport",
+        "+ Format { DRAWIO, MODEL, MERMAID }",
+        "+ {static} read(file: Path): Memento\n+ {static} detect(text: String): Format"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 2752.0,
+      "posY": 1568.0,
+      "sizeX": 288.0,
+      "sizeY": 288.0,
+      "texts": [
+        "«imp» ImportModel",
+        "~ name: String\n~ fontFamily: String\n~ fontSize: double\n~ origin: String\n~ nodes: List<ImportNode>\n~ links: List<ImportLink>",
+        "~ add(node)\n~ link(type, from, to, label)\n~ fit()\n~ toMemento(): Memento"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 2272.0,
+      "posY": 1952.0,
+      "sizeX": 352.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«imp» DrawioImport",
+        "",
+        "+ {static} parse(text, name): ImportModel\n+ {static} fontSize(text): double"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 2752.0,
+      "posY": 1952.0,
+      "sizeX": 352.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«imp» MermaidImport",
+        "",
+        "+ {static} parse(text, name): ImportModel\n+ {static} firstWord(line): String\n+ {static} cleanText(raw): Text"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 2272.0,
+      "posY": 2208.0,
+      "sizeX": 384.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«imp» RecordModelImport",
+        "",
+        "+ {static} parse(source, fileName): ImportModel\n+ {static} isModel(text): boolean"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 3840.0,
+      "posY": 64.0,
+      "sizeX": 288.0,
+      "sizeY": 416.0,
+      "texts": [
+        "«interface» Shape",
+        "",
+        "+ render(globalPos: Point2D): Node\n+ clone(): Shape\n+ getSize(): Point2D\n+ setSize(s: EditablePoint2D)\n+ getPos(): EditablePoint2D\n+ setPos(p: EditablePoint2D)\n+ mult(m: Point2D)\n+ reset()\n+ setBaseSize(s: Point2D)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 3264.0,
+      "posY": 608.0,
+      "sizeX": 320.0,
+      "sizeY": 192.0,
+      "texts": [
+        "«elementShapes» RectangleShape : Shape",
+        "# pos, size: EditablePoint2D\n# fill: Color\n# strokeWidth: double\n# hasStroke: boolean",
+        "+ render(globalPos): Rectangle\n+ clone(): Shape\n# reset()\n# mult(m: Point2D)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 4160.0,
+      "posY": 928.0,
+      "sizeX": 352.0,
+      "sizeY": 320.0,
+      "texts": [
+        "«elementShapes» TextShape : RectangleShape",
+        "- text: String\n- alignment: Pos\n- fontDelta: double\n- bold, italic: boolean\n- padding: double\n- rotate: double\n- background: boolean",
+        "+ render(globalPos): Label\n+ getFont(): Font\n+ setText(text)\n+ setUserStyle(bold, italic)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 3264.0,
+      "posY": 1376.0,
+      "sizeX": 352.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«elementShapes» PathShape : RectangleShape",
+        "- kind: Kind\n- dashed: boolean",
+        "+ render(globalPos): Node\n- style(shape: Shape): Shape"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 3712.0,
+      "posY": 1376.0,
+      "sizeX": 384.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«elementShapes» DiamondShape : RectangleShape",
+        "",
+        "+ render(globalPos): Polygon\n+ clone(): Shape"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 4192.0,
+      "posY": 1376.0,
+      "sizeX": 352.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«elementShapes» ActorShape : RectangleShape",
+        "",
+        "+ render(globalPos): Group\n+ clone(): Shape"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 3680.0,
+      "posY": 608.0,
+      "sizeX": 288.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«elementShapes» OvalShape : Shape",
+        "- pos, size: EditablePoint2D\n- strokeWidth: double",
+        "+ render(globalPos): Ellipse\n+ clone(): Shape"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 4064.0,
+      "posY": 608.0,
+      "sizeX": 288.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«elementShapes» LineShape : Shape",
+        "# pos, size: EditablePoint2D\n# dashed, dotted, bold: boolean\n# strokeWidth: double",
+        "+ render(globalPos): Line\n+ clone(): Shape"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 3264.0,
+      "posY": 1664.0,
+      "sizeX": 320.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«elementShapes» ArrowShape : LineShape",
+        "- headType: HEAD_TYPES",
+        "+ render(globalPos): Group"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 3264.0,
+      "posY": 928.0,
+      "sizeX": 384.0,
+      "sizeY": 192.0,
+      "texts": [
+        "«elementShapes» ConnectorShape : Shape",
+        "- dashed, dotted: boolean\n- startHead, endHead: HEAD_TYPES\n- points, hops: List<Point2D>\n- highlighted: boolean",
+        "+ render(globalPos): Group\n+ {static} paintHighlight(node, highlighted)\n+ {static} addHead(group, tip, u, type)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 3744.0,
+      "posY": 928.0,
+      "sizeX": 320.0,
+      "sizeY": 256.0,
+      "texts": [
+        "«elementShapes» LinkTextShape : Shape",
+        "- index: int\n- text: String\n- anchor: Point2D\n- hAlign: HAlign\n- vAlign: VAlign",
+        "+ render(globalPos): Group\n+ {static} widthOf(text): double\n+ {static} heightOf(text): double"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 4096.0,
+      "posY": 2080.0,
+      "sizeX": 416.0,
+      "sizeY": 288.0,
+      "texts": [
+        "«elementShapes» ShapesFactory",
+        "+ {static} BLOCK_TYPE: String[]\n+ {static} LINE_TYPE: String[]",
+        "+ {static} createShapeGroupByName(name): Shape[]\n+ {static} createConnectorShapes(type): Shape[]\n+ {static} isNodeType(type): boolean\n+ {static} isConnectorType(type): boolean\n+ {static} connectorStyle(type): ConnectorStyle\n+ {static} outlineOf(type): Outline"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 3264.0,
+      "posY": 2528.0,
+      "sizeX": 384.0,
+      "sizeY": 256.0,
+      "texts": [
+        "«elementShapes» NotationShapes",
+        "+ {static} BLOCKS: String[]\n+ {static} LINES: String[]\n+ {static} CATEGORIES: List<Category>",
+        "+ {static} create(name): Shape[]\n+ {static} connectorStyle(type): ConnectorStyle\n+ {static} outlineOf(type): Outline\n+ {static} contourPoint(type, anchor, w, h)\n+ {static} validate(predicate)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 3712.0,
+      "posY": 2080.0,
+      "sizeX": 288.0,
+      "sizeY": 320.0,
+      "texts": [
+        "«elementShapes» CanvasPalette",
+        "- dark: boolean {static}",
+        "+ {static} setDark(value: boolean)\n+ {static} background(): Color\n+ {static} surface(): Color\n+ {static} ink(): Color\n+ {static} fill(c: Color): Color\n+ {static} stroke(c: Color): Color\n+ {static} grid(): Color"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 3264.0,
+      "posY": 2080.0,
+      "sizeX": 352.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«record» ConnectorStyle",
+        "+ dashed, dotted: boolean\n+ start, end: HEAD_TYPES\n+ orthogonal: boolean",
+        "+ {static} straight(...): ConnectorStyle\n+ {static} ortho(...): ConnectorStyle"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 3680.0,
+      "posY": 1664.0,
+      "sizeX": 320.0,
+      "sizeY": 288.0,
+      "texts": [
+        "«enumeration» PathShape.Kind",
+        "RECT, ROUNDED, STADIUM, PARALLELOGRAM\nDOCUMENT, HEXAGON, CYLINDER, PACKAGE\nFOLDED, PENTAGON, CHEVRON, CUBE\nLOLLIPOP, SOCKET, DOT, BULLSEYE\nCIRCLE_X, SELF_MESSAGE, MANUAL_INPUT\nDISPLAY, TRIANGLE",
+        ""
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 4096.0,
+      "posY": 1664.0,
+      "sizeX": 320.0,
+      "sizeY": 192.0,
+      "texts": [
+        "«enumeration» ArrowShape.HEAD_TYPES",
+        "NONE, DEFAULT, EMPTY, TICK, CROSS\nDIAMOND, DIAMOND_EMPTY, DOT\nCROWS_FOOT, ONE, ZERO_ONE\nZERO_MANY, ONE_MANY",
+        ""
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 1088.0,
+      "posY": 1984.0,
+      "sizeX": 320.0,
+      "sizeY": 288.0,
+      "texts": [
+        "«arrange» DiagramArrange",
+        "",
+        "+ {static} arrange(diagram, gridSize)\n- fitNode(node)\n- separateBlocks(...)\n- computeAnchors(...)\n- computeRoutes(...)\n- declutterLabels(...)"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 1536.0,
+      "posY": 1984.0,
+      "sizeX": 576.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«arrange» OrthoRouter",
+        "",
+        "+ {static} route(start, outA, end, outB, obstacles, stub): List<Point2D>"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 1088.0,
+      "posY": 2368.0,
+      "sizeX": 352.0,
+      "sizeY": 192.0,
+      "texts": [
+        "«check» DiagramCheck",
+        "",
+        "+ {static} check(diagram): List<Issue>\n+ {static} count(issues, severity): int\n+ {static} summary(issues): String\n+ {static} report(title, issues): String"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 1536.0,
+      "posY": 2368.0,
+      "sizeX": 288.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«check» Issue",
+        "- severity: Severity\n- code: String\n- message: String",
+        "+ compareTo(other: Issue): int"
+      ]
+    },
+    {
+      "type": "UML Class 2 fields",
+      "posX": 1088.0,
+      "posY": 2656.0,
+      "sizeX": 288.0,
+      "sizeY": 160.0,
+      "texts": [
+        "«enumeration» Issue.Severity",
+        "ERROR\nWARNING\nNOTE",
+        ""
+      ]
+    },
+    {
+      "type": "Заметка",
+      "posX": 64.0,
+      "posY": 64.0,
+      "sizeX": 640.0,
+      "sizeY": 128.0,
+      "texts": [
+        "UML-диаграмма классов проекта Demo Diagram Editor\nJavaFX 21 · Gson · Maven\nПакеты: app, controller, command, elements, elementShapes, memento, imp, arrange, check"
+      ]
+    },
+    {
+      "type": "Заметка",
+      "posX": 1088.0,
+      "posY": 1696.0,
+      "sizeX": 416.0,
+      "sizeY": 128.0,
+      "texts": [
+        "Также реализуют Command:\nAddElementsCommand, MoveElementCommand, RemoveElementCommand,\nResizeElementCommand, UpdateElementCommand"
+      ]
+    },
+    {
+      "type": "Заметка",
+      "posX": 2272.0,
+      "posY": 2464.0,
+      "sizeX": 416.0,
+      "sizeY": 128.0,
+      "texts": [
+        "Вспомогательные классы imp:\nImportNode, ImportLink, MermaidUml, LayeredLayout, NodeFit"
+      ]
+    },
+    {
+      "type": "Заметка",
+      "posX": 3744.0,
+      "posY": 2528.0,
+      "sizeX": 448.0,
+      "sizeY": 128.0,
+      "texts": [
+        "Реализации Shape используют Figures и CanvasPalette;\nConnectorShape — наконечники и «мостики»;\nLinkTextShape — подписи связей (index 0..2)"
+      ]
+    },
+    {
+      "type": "Заметка",
+      "posX": 1088.0,
+      "posY": 2912.0,
+      "sizeX": 480.0,
+      "sizeY": 160.0,
+      "texts": [
+        "Проверки К1–К9:\nShapeCheck, GapCheck, PortCheck, RouteCheck,\nLayoutCheck, TextCheck, NotationCheck, StyleCheck,\nCheckRules; Geometry — геометрия элементов"
+      ]
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 384.0,
+      "posY": 464.0,
+      "sizeX": 160.0,
+      "sizeY": -67.19999999999999,
+      "texts": [
+        "создаёт",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          530.0,
+          464.0
+        ],
+        [
+          530.0,
+          396.8
+        ]
+      ],
+      "fromIndex": 0,
+      "toIndex": 1,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.0,
+        0.15
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Realization",
+      "posX": 544.0,
+      "posY": 755.2,
+      "sizeX": -96.0,
+      "sizeY": 240.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          530.0,
+          755.2
+        ],
+        [
+          530.0,
+          995.2
+        ]
+      ],
+      "fromIndex": 1,
+      "toIndex": 2,
+      "fromAnchor": [
+        0.0,
+        0.85
+      ],
+      "toAnchor": [
+        1.0,
+        0.15
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 544.0,
+      "posY": 1104.0,
+      "sizeX": -96.0,
+      "sizeY": 204.79999999999995,
+      "texts": [
+        "уведомляет",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          530.0,
+          1104.0
+        ],
+        [
+          530.0,
+          1308.8
+        ]
+      ],
+      "fromIndex": 3,
+      "toIndex": 2,
+      "fromAnchor": [
+        0.0,
+        0.5
+      ],
+      "toAnchor": [
+        1.0,
+        0.85
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          -19.40625
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Composition",
+      "posX": 736.0,
+      "posY": 928.0,
+      "sizeX": -32.0,
+      "sizeY": -96.0,
+      "texts": [
+        "view 1",
+        "",
+        ""
+      ],
+      "points": [],
+      "fromIndex": 3,
+      "toIndex": 1,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.5,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "UML Composition",
+      "posX": 1088.0,
+      "posY": 352.0,
+      "sizeX": -224.0,
+      "sizeY": 44.80000000000001,
+      "texts": [
+        "controller 1",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          878.0,
+          352.0
+        ],
+        [
+          878.0,
+          396.8
+        ]
+      ],
+      "fromIndex": 5,
+      "toIndex": 1,
+      "fromAnchor": [
+        0.0,
+        0.5
+      ],
+      "toAnchor": [
+        1.0,
+        0.15
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 592.0,
+      "posY": 832.0,
+      "sizeX": -368.0,
+      "sizeY": 640.0,
+      "texts": [
+        "палитра",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          592.0,
+          846.0
+        ],
+        [
+          458.0,
+          846.0
+        ],
+        [
+          458.0,
+          1458.0
+        ],
+        [
+          224.0,
+          1458.0
+        ]
+      ],
+      "fromIndex": 1,
+      "toIndex": 4,
+      "fromAnchor": [
+        0.15,
+        1.0
+      ],
+      "toAnchor": [
+        0.5,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 384.0,
+      "posY": 1600.0,
+      "sizeX": 3712.0,
+      "sizeY": 523.1999999999998,
+      "texts": [
+        "создаёт значки",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          398.0,
+          1600.0
+        ],
+        [
+          398.0,
+          1878.0
+        ],
+        [
+          3670.0,
+          1878.0
+        ],
+        [
+          3670.0,
+          2070.0
+        ],
+        [
+          4082.0,
+          2070.0
+        ],
+        [
+          4082.0,
+          2123.2
+        ]
+      ],
+      "fromIndex": 4,
+      "toIndex": 40,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.0,
+        0.15
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 864.0,
+      "posY": 755.2,
+      "sizeX": 1408.0,
+      "sizeY": 836.8,
+      "texts": [
+        "импорт",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1078.0,
+          755.2
+        ],
+        [
+          1078.0,
+          1430.0
+        ],
+        [
+          2258.0,
+          1430.0
+        ],
+        [
+          2258.0,
+          1592.0
+        ]
+      ],
+      "fromIndex": 1,
+      "toIndex": 24,
+      "fromAnchor": [
+        1.0,
+        0.85
+      ],
+      "toAnchor": [
+        0.0,
+        0.15
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 816.0,
+      "posY": 832.0,
+      "sizeX": 324.79999999999995,
+      "sizeY": 1536.0,
+      "texts": [
+        "проверка",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          816.0,
+          846.0
+        ],
+        [
+          1078.0,
+          846.0
+        ],
+        [
+          1078.0,
+          2354.0
+        ],
+        [
+          1140.8,
+          2354.0
+        ]
+      ],
+      "fromIndex": 1,
+      "toIndex": 48,
+      "fromAnchor": [
+        0.85,
+        1.0
+      ],
+      "toAnchor": [
+        0.15,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Composition",
+      "posX": 1504.0,
+      "posY": 208.0,
+      "sizeX": -128.0,
+      "sizeY": -57.60000000000002,
+      "texts": [
+        "invoker 1",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1390.0,
+          208.0
+        ],
+        [
+          1390.0,
+          150.39999999999998
+        ]
+      ],
+      "fromIndex": 7,
+      "toIndex": 5,
+      "fromAnchor": [
+        0.0,
+        0.5
+      ],
+      "toAnchor": [
+        1.0,
+        0.15
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Composition",
+      "posX": 2272.0,
+      "posY": 107.19999999999999,
+      "sizeX": -896.0,
+      "sizeY": 446.3999999999999,
+      "texts": [
+        "model 1",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          2258.0,
+          107.19999999999999
+        ],
+        [
+          2258.0,
+          553.5999999999999
+        ]
+      ],
+      "fromIndex": 15,
+      "toIndex": 5,
+      "fromAnchor": [
+        0.0,
+        0.15
+      ],
+      "toAnchor": [
+        1.0,
+        0.85
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Aggregation",
+      "posX": 1552.0,
+      "posY": 704.0,
+      "sizeX": 96.0,
+      "sizeY": -352.0,
+      "texts": [
+        "undoStack / redoStack *",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1552.0,
+          366.0
+        ],
+        [
+          1648.0,
+          366.0
+        ]
+      ],
+      "fromIndex": 6,
+      "toIndex": 7,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.5,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          38.8125
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Realization",
+      "posX": 1376.0,
+      "posY": 880.0,
+      "sizeX": 32.0,
+      "sizeY": -96.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1390.0,
+          880.0
+        ],
+        [
+          1390.0,
+          784.0
+        ]
+      ],
+      "fromIndex": 8,
+      "toIndex": 6,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Realization",
+      "posX": 1648.0,
+      "posY": 896.0,
+      "sizeX": -96.0,
+      "sizeY": -32.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1648.0,
+          882.0
+        ],
+        [
+          1552.0,
+          882.0
+        ]
+      ],
+      "fromIndex": 9,
+      "toIndex": 6,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.5,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Realization",
+      "posX": 1248.0,
+      "posY": 1120.0,
+      "sizeX": 253.5999999999999,
+      "sizeY": -256.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1248.0,
+          1106.0
+        ],
+        [
+          1494.0,
+          1106.0
+        ],
+        [
+          1494.0,
+          878.0
+        ],
+        [
+          1501.6,
+          878.0
+        ]
+      ],
+      "fromIndex": 10,
+      "toIndex": 6,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.32499999999999996,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Realization",
+      "posX": 1232.0,
+      "posY": 1440.0,
+      "sizeX": 219.20000000000005,
+      "sizeY": -576.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1232.0,
+          1426.0
+        ],
+        [
+          1451.2,
+          1426.0
+        ]
+      ],
+      "fromIndex": 11,
+      "toIndex": 6,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.15,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Realization",
+      "posX": 1648.0,
+      "posY": 1120.0,
+      "sizeX": -45.59999999999991,
+      "sizeY": -256.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1648.0,
+          1106.0
+        ],
+        [
+          1494.0,
+          1106.0
+        ],
+        [
+          1494.0,
+          878.0
+        ],
+        [
+          1602.4,
+          878.0
+        ]
+      ],
+      "fromIndex": 12,
+      "toIndex": 6,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.6749999999999999,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Realization",
+      "posX": 1680.0,
+      "posY": 1440.0,
+      "sizeX": -27.200000000000045,
+      "sizeY": -576.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1680.0,
+          1426.0
+        ],
+        [
+          1802.0,
+          1426.0
+        ],
+        [
+          1802.0,
+          878.0
+        ],
+        [
+          1652.8,
+          878.0
+        ]
+      ],
+      "fromIndex": 13,
+      "toIndex": 6,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.85,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Realization",
+      "posX": 2624.0,
+      "posY": 628.8,
+      "sizeX": 96.0,
+      "sizeY": -356.79999999999995,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          2638.0,
+          628.8
+        ],
+        [
+          2638.0,
+          272.0
+        ]
+      ],
+      "fromIndex": 16,
+      "toIndex": 14,
+      "fromAnchor": [
+        1.0,
+        0.15
+      ],
+      "toAnchor": [
+        0.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Realization",
+      "posX": 2912.0,
+      "posY": 576.0,
+      "sizeX": 52.80000000000018,
+      "sizeY": -96.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          2912.0,
+          562.0
+        ],
+        [
+          2964.8,
+          562.0
+        ]
+      ],
+      "fromIndex": 17,
+      "toIndex": 14,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.85,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Composition",
+      "posX": 2720.0,
+      "posY": 126.4,
+      "sizeX": -128.0,
+      "sizeY": 81.6,
+      "texts": [
+        "elements 0..*",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          2606.0,
+          126.4
+        ],
+        [
+          2606.0,
+          208.0
+        ]
+      ],
+      "fromIndex": 14,
+      "toIndex": 15,
+      "fromAnchor": [
+        0.0,
+        0.15
+      ],
+      "toAnchor": [
+        1.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "Ассоциация UML",
+      "posX": 2720.0,
+      "posY": 648.0,
+      "sizeX": -96.0,
+      "sizeY": 227.20000000000005,
+      "texts": [
+        "fromElement / toElement 0..1",
+        "",
+        ""
+      ],
+      "points": [],
+      "fromIndex": 17,
+      "toIndex": 16,
+      "fromAnchor": [
+        0.0,
+        0.15
+      ],
+      "toAnchor": [
+        1.0,
+        0.85
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "Ассоциация UML",
+      "posX": 2624.0,
+      "posY": 752.0,
+      "sizeX": 96.0,
+      "sizeY": -334.40000000000003,
+      "texts": [
+        "connectedElements 0..*",
+        "",
+        ""
+      ],
+      "points": [],
+      "fromIndex": 16,
+      "toIndex": 14,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.0,
+        0.85
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          -19.40625
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 2720.0,
+      "posY": 816.0,
+      "sizeX": -160.0,
+      "sizeY": 464.0,
+      "texts": [
+        "saveState / applyState",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          2706.0,
+          816.0
+        ],
+        [
+          2706.0,
+          1280.0
+        ]
+      ],
+      "fromIndex": 17,
+      "toIndex": 18,
+      "fromAnchor": [
+        0.0,
+        0.5
+      ],
+      "toAnchor": [
+        1.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          -19.40625
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 2416.0,
+      "posY": 1152.0,
+      "sizeX": 347.1999999999998,
+      "sizeY": -672.0,
+      "texts": [
+        "from / to",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          2416.0,
+          1138.0
+        ],
+        [
+          2710.0,
+          1138.0
+        ],
+        [
+          2710.0,
+          494.0
+        ],
+        [
+          2763.2,
+          494.0
+        ]
+      ],
+      "fromIndex": 18,
+      "toIndex": 14,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.15,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 2880.0,
+      "posY": 1152.0,
+      "sizeX": -336.0,
+      "sizeY": -800.0,
+      "texts": [
+        "harmonize",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          2880.0,
+          1138.0
+        ],
+        [
+          2634.0,
+          1138.0
+        ],
+        [
+          2634.0,
+          366.0
+        ],
+        [
+          2544.0,
+          366.0
+        ]
+      ],
+      "fromIndex": 19,
+      "toIndex": 15,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.85,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 2272.0,
+      "posY": 308.79999999999995,
+      "sizeX": -1888.0,
+      "sizeY": 1622.4,
+      "texts": [
+        "createMemento / restore",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          2258.0,
+          308.79999999999995
+        ],
+        [
+          2258.0,
+          1878.0
+        ],
+        [
+          398.0,
+          1878.0
+        ],
+        [
+          398.0,
+          1931.2
+        ]
+      ],
+      "fromIndex": 15,
+      "toIndex": 20,
+      "fromAnchor": [
+        0.0,
+        0.85
+      ],
+      "toAnchor": [
+        1.0,
+        0.15
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Composition",
+      "posX": 308.79999999999995,
+      "posY": 2272.0,
+      "sizeX": 923.2,
+      "sizeY": -1632.0,
+      "texts": [
+        "history 1",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          308.79999999999995,
+          2258.0
+        ],
+        [
+          1078.0,
+          2258.0
+        ],
+        [
+          1078.0,
+          654.0
+        ],
+        [
+          1232.0,
+          654.0
+        ]
+      ],
+      "fromIndex": 22,
+      "toIndex": 5,
+      "fromAnchor": [
+        0.85,
+        0.0
+      ],
+      "toAnchor": [
+        0.5,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Aggregation",
+      "posX": 224.0,
+      "posY": 2176.0,
+      "sizeX": -116.80000000000001,
+      "sizeY": 96.0,
+      "texts": [
+        "history 0..*",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          224.0,
+          2258.0
+        ],
+        [
+          107.19999999999999,
+          2258.0
+        ]
+      ],
+      "fromIndex": 20,
+      "toIndex": 22,
+      "fromAnchor": [
+        0.5,
+        1.0
+      ],
+      "toAnchor": [
+        0.15,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Composition",
+      "posX": 480.0,
+      "posY": 2032.0,
+      "sizeX": -96.0,
+      "sizeY": 100.80000000000018,
+      "texts": [
+        "elementsData 0..*",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          466.0,
+          2032.0
+        ],
+        [
+          466.0,
+          2132.8
+        ]
+      ],
+      "fromIndex": 21,
+      "toIndex": 20,
+      "fromAnchor": [
+        0.0,
+        0.5
+      ],
+      "toAnchor": [
+        1.0,
+        0.8499999999999999
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          97.03125
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 860.8,
+      "posY": 2272.0,
+      "sizeX": 1587.2,
+      "sizeY": -1344.0,
+      "texts": [
+        "создаёт",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          860.8,
+          2258.0
+        ],
+        [
+          1078.0,
+          2258.0
+        ],
+        [
+          1078.0,
+          1066.0
+        ],
+        [
+          2448.0,
+          1066.0
+        ]
+      ],
+      "fromIndex": 23,
+      "toIndex": 16,
+      "fromAnchor": [
+        0.85,
+        0.0
+      ],
+      "toAnchor": [
+        0.5,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          19.40625
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 928.0,
+      "posY": 2352.0,
+      "sizeX": 1792.0,
+      "sizeY": -1368.0,
+      "texts": [
+        "создаёт",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          942.0,
+          2352.0
+        ],
+        [
+          942.0,
+          1066.0
+        ],
+        [
+          2706.0,
+          1066.0
+        ],
+        [
+          2706.0,
+          984.0
+        ]
+      ],
+      "fromIndex": 23,
+      "toIndex": 17,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.0,
+        0.85
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 547.2,
+      "posY": 2272.0,
+      "sizeX": 124.79999999999995,
+      "sizeY": -96.0,
+      "texts": [
+        "читает",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          547.2,
+          2190.0
+        ],
+        [
+          672.0,
+          2190.0
+        ]
+      ],
+      "fromIndex": 23,
+      "toIndex": 21,
+      "fromAnchor": [
+        0.15,
+        0.0
+      ],
+      "toAnchor": [
+        0.5,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          19.40625
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 2272.0,
+      "posY": 1704.0,
+      "sizeX": -1888.0,
+      "sizeY": 294.4000000000001,
+      "texts": [
+        "создаёт",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          2258.0,
+          1704.0
+        ],
+        [
+          2258.0,
+          1878.0
+        ],
+        [
+          398.0,
+          1878.0
+        ],
+        [
+          398.0,
+          1998.4
+        ]
+      ],
+      "fromIndex": 24,
+      "toIndex": 20,
+      "fromAnchor": [
+        0.0,
+        0.85
+      ],
+      "toAnchor": [
+        1.0,
+        0.3833333333333333
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          -19.40625
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 2624.0,
+      "posY": 1648.0,
+      "sizeX": 128.0,
+      "sizeY": -36.799999999999955,
+      "texts": [
+        "строит",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          2738.0,
+          1648.0
+        ],
+        [
+          2738.0,
+          1611.2
+        ]
+      ],
+      "fromIndex": 24,
+      "toIndex": 25,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.0,
+        0.15
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 2324.8,
+      "posY": 1728.0,
+      "sizeX": 123.19999999999982,
+      "sizeY": 224.0,
+      "texts": [
+        "DRAWIO",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          2324.8,
+          1938.0
+        ],
+        [
+          2448.0,
+          1938.0
+        ]
+      ],
+      "fromIndex": 24,
+      "toIndex": 26,
+      "fromAnchor": [
+        0.15,
+        1.0
+      ],
+      "toAnchor": [
+        0.5,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 2571.2,
+      "posY": 1728.0,
+      "sizeX": 356.8000000000002,
+      "sizeY": 224.0,
+      "texts": [
+        "MERMAID",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          2571.2,
+          1938.0
+        ],
+        [
+          2928.0,
+          1938.0
+        ]
+      ],
+      "fromIndex": 24,
+      "toIndex": 27,
+      "fromAnchor": [
+        0.85,
+        1.0
+      ],
+      "toAnchor": [
+        0.5,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 2448.0,
+      "posY": 1728.0,
+      "sizeX": 16.0,
+      "sizeY": 480.0,
+      "texts": [
+        "MODEL",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          2448.0,
+          1742.0
+        ],
+        [
+          2634.0,
+          1742.0
+        ],
+        [
+          2634.0,
+          2194.0
+        ],
+        [
+          2464.0,
+          2194.0
+        ]
+      ],
+      "fromIndex": 24,
+      "toIndex": 28,
+      "fromAnchor": [
+        0.5,
+        1.0
+      ],
+      "toAnchor": [
+        0.5,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          19.40625
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 2752.0,
+      "posY": 1812.8,
+      "sizeX": -2368.0,
+      "sizeY": 252.79999999999995,
+      "texts": [
+        "toMemento()",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          2738.0,
+          1812.8
+        ],
+        [
+          2738.0,
+          1878.0
+        ],
+        [
+          398.0,
+          1878.0
+        ],
+        [
+          398.0,
+          2065.6
+        ]
+      ],
+      "fromIndex": 25,
+      "toIndex": 20,
+      "fromAnchor": [
+        0.0,
+        0.85
+      ],
+      "toAnchor": [
+        1.0,
+        0.6166666666666666
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Realization",
+      "posX": 3584.0,
+      "posY": 636.8,
+      "sizeX": 256.0,
+      "sizeY": -364.79999999999995,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3598.0,
+          636.8
+        ],
+        [
+          3598.0,
+          272.0
+        ]
+      ],
+      "fromIndex": 30,
+      "toIndex": 29,
+      "fromAnchor": [
+        1.0,
+        0.15
+      ],
+      "toAnchor": [
+        0.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Realization",
+      "posX": 3824.0,
+      "posY": 608.0,
+      "sizeX": 139.84000000000015,
+      "sizeY": -128.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3824.0,
+          594.0
+        ],
+        [
+          3963.84,
+          594.0
+        ]
+      ],
+      "fromIndex": 35,
+      "toIndex": 29,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.42999999999999994,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Realization",
+      "posX": 4208.0,
+      "posY": 608.0,
+      "sizeX": -163.51999999999998,
+      "sizeY": -128.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          4208.0,
+          594.0
+        ],
+        [
+          4044.48,
+          594.0
+        ]
+      ],
+      "fromIndex": 36,
+      "toIndex": 29,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.71,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Realization",
+      "posX": 3456.0,
+      "posY": 928.0,
+      "sizeX": 427.1999999999998,
+      "sizeY": -448.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3456.0,
+          914.0
+        ],
+        [
+          3670.0,
+          914.0
+        ],
+        [
+          3670.0,
+          494.0
+        ],
+        [
+          3883.2,
+          494.0
+        ]
+      ],
+      "fromIndex": 38,
+      "toIndex": 29,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.15,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Realization",
+      "posX": 3904.0,
+      "posY": 928.0,
+      "sizeX": 100.15999999999985,
+      "sizeY": -448.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3904.0,
+          914.0
+        ],
+        [
+          4004.16,
+          914.0
+        ]
+      ],
+      "fromIndex": 39,
+      "toIndex": 29,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.57,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Generalization",
+      "posX": 4160.0,
+      "posY": 1088.0,
+      "sizeX": -576.0,
+      "sizeY": -316.79999999999995,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          4146.0,
+          1088.0
+        ],
+        [
+          4146.0,
+          778.0
+        ],
+        [
+          3598.0,
+          778.0
+        ],
+        [
+          3598.0,
+          771.2
+        ]
+      ],
+      "fromIndex": 31,
+      "toIndex": 30,
+      "fromAnchor": [
+        0.0,
+        0.5
+      ],
+      "toAnchor": [
+        1.0,
+        0.85
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Generalization",
+      "posX": 3440.0,
+      "posY": 1376.0,
+      "sizeX": -128.0,
+      "sizeY": -576.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3440.0,
+          1362.0
+        ],
+        [
+          3254.0,
+          1362.0
+        ],
+        [
+          3254.0,
+          814.0
+        ],
+        [
+          3312.0,
+          814.0
+        ]
+      ],
+      "fromIndex": 32,
+      "toIndex": 30,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.15,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Generalization",
+      "posX": 3904.0,
+      "posY": 1376.0,
+      "sizeX": -480.0,
+      "sizeY": -576.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3904.0,
+          1362.0
+        ],
+        [
+          3658.0,
+          1362.0
+        ],
+        [
+          3658.0,
+          814.0
+        ],
+        [
+          3424.0,
+          814.0
+        ]
+      ],
+      "fromIndex": 33,
+      "toIndex": 30,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.5,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Generalization",
+      "posX": 4368.0,
+      "posY": 1376.0,
+      "sizeX": -832.0,
+      "sizeY": -576.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          4368.0,
+          1362.0
+        ],
+        [
+          3658.0,
+          1362.0
+        ],
+        [
+          3658.0,
+          814.0
+        ],
+        [
+          3536.0,
+          814.0
+        ]
+      ],
+      "fromIndex": 34,
+      "toIndex": 30,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.85,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Generalization",
+      "posX": 3424.0,
+      "posY": 1664.0,
+      "sizeX": 784.0,
+      "sizeY": -896.0,
+      "texts": [
+        "",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3424.0,
+          1650.0
+        ],
+        [
+          4150.0,
+          1650.0
+        ],
+        [
+          4150.0,
+          782.0
+        ],
+        [
+          4208.0,
+          782.0
+        ]
+      ],
+      "fromIndex": 37,
+      "toIndex": 36,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.5,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 4304.0,
+      "posY": 2080.0,
+      "sizeX": -219.19999999999982,
+      "sizeY": -1600.0,
+      "texts": [
+        "создаёт",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          4304.0,
+          2066.0
+        ],
+        [
+          4086.0,
+          2066.0
+        ],
+        [
+          4086.0,
+          1546.0
+        ],
+        [
+          4106.0,
+          1546.0
+        ],
+        [
+          4106.0,
+          778.0
+        ],
+        [
+          4054.0,
+          778.0
+        ],
+        [
+          4054.0,
+          494.0
+        ],
+        [
+          4084.8,
+          494.0
+        ]
+      ],
+      "fromIndex": 40,
+      "toIndex": 29,
+      "fromAnchor": [
+        0.5,
+        0.0
+      ],
+      "toAnchor": [
+        0.85,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 4096.0,
+      "posY": 2324.8,
+      "sizeX": -448.0,
+      "sizeY": 331.1999999999998,
+      "texts": [
+        "делегирует",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          4082.0,
+          2324.8
+        ],
+        [
+          4082.0,
+          2518.0
+        ],
+        [
+          3662.0,
+          2518.0
+        ],
+        [
+          3662.0,
+          2656.0
+        ]
+      ],
+      "fromIndex": 40,
+      "toIndex": 41,
+      "fromAnchor": [
+        0.0,
+        0.85
+      ],
+      "toAnchor": [
+        1.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 3590.4,
+      "posY": 2528.0,
+      "sizeX": 333.1199999999999,
+      "sizeY": -2048.0,
+      "texts": [
+        "создаёт",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3590.4,
+          2514.0
+        ],
+        [
+          3670.0,
+          2514.0
+        ],
+        [
+          3670.0,
+          494.0
+        ],
+        [
+          3923.52,
+          494.0
+        ]
+      ],
+      "fromIndex": 41,
+      "toIndex": 29,
+      "fromAnchor": [
+        0.85,
+        0.0
+      ],
+      "toAnchor": [
+        0.29,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 3321.6,
+      "posY": 2528.0,
+      "sizeX": 118.40000000000009,
+      "sizeY": -288.0,
+      "texts": [
+        "стили",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3321.6,
+          2254.0
+        ],
+        [
+          3440.0,
+          2254.0
+        ]
+      ],
+      "fromIndex": 41,
+      "toIndex": 43,
+      "fromAnchor": [
+        0.15,
+        0.0
+      ],
+      "toAnchor": [
+        0.5,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          19.40625
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 3440.0,
+      "posY": 1536.0,
+      "sizeX": 400.0,
+      "sizeY": 128.0,
+      "texts": [
+        "kind",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3440.0,
+          1550.0
+        ],
+        [
+          3840.0,
+          1550.0
+        ]
+      ],
+      "fromIndex": 32,
+      "toIndex": 44,
+      "fromAnchor": [
+        0.5,
+        1.0
+      ],
+      "toAnchor": [
+        0.5,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 3584.0,
+      "posY": 1744.0,
+      "sizeX": 512.0,
+      "sizeY": -51.200000000000045,
+      "texts": [
+        "headType",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3598.0,
+          1744.0
+        ],
+        [
+          3598.0,
+          1654.0
+        ],
+        [
+          4082.0,
+          1654.0
+        ],
+        [
+          4082.0,
+          1692.8
+        ]
+      ],
+      "fromIndex": 37,
+      "toIndex": 45,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.0,
+        0.15
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 3590.4,
+      "posY": 1120.0,
+      "sizeX": 665.5999999999999,
+      "sizeY": 544.0,
+      "texts": [
+        "startHead / endHead",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3590.4,
+          1134.0
+        ],
+        [
+          3702.0,
+          1134.0
+        ],
+        [
+          3702.0,
+          1650.0
+        ],
+        [
+          4256.0,
+          1650.0
+        ]
+      ],
+      "fromIndex": 38,
+      "toIndex": 45,
+      "fromAnchor": [
+        0.85,
+        1.0
+      ],
+      "toAnchor": [
+        0.5,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 3616.0,
+      "posY": 2160.0,
+      "sizeX": 480.0,
+      "sizeY": -332.79999999999995,
+      "texts": [
+        "start / end",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3630.0,
+          2160.0
+        ],
+        [
+          3630.0,
+          1962.0
+        ],
+        [
+          4082.0,
+          1962.0
+        ],
+        [
+          4082.0,
+          1827.2
+        ]
+      ],
+      "fromIndex": 43,
+      "toIndex": 45,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.0,
+        0.85
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          19.40625
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 3321.6,
+      "posY": 1120.0,
+      "sizeX": 118.40000000000009,
+      "sizeY": 960.0,
+      "texts": [
+        "стиль",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3321.6,
+          1134.0
+        ],
+        [
+          3254.0,
+          1134.0
+        ],
+        [
+          3254.0,
+          2066.0
+        ],
+        [
+          3440.0,
+          2066.0
+        ]
+      ],
+      "fromIndex": 38,
+      "toIndex": 43,
+      "fromAnchor": [
+        0.15,
+        1.0
+      ],
+      "toAnchor": [
+        0.5,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 3104.0,
+      "posY": 648.0,
+      "sizeX": 160.0,
+      "sizeY": 376.0,
+      "texts": [
+        "getShape()",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3118.0,
+          648.0
+        ],
+        [
+          3118.0,
+          1024.0
+        ]
+      ],
+      "fromIndex": 17,
+      "toIndex": 38,
+      "fromAnchor": [
+        1.0,
+        0.15
+      ],
+      "toAnchor": [
+        0.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 3104.0,
+      "posY": 984.0,
+      "sizeX": 640.0,
+      "sizeY": 72.0,
+      "texts": [
+        "getShape()",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          3118.0,
+          984.0
+        ],
+        [
+          3118.0,
+          918.0
+        ],
+        [
+          3730.0,
+          918.0
+        ],
+        [
+          3730.0,
+          1056.0
+        ]
+      ],
+      "fromIndex": 17,
+      "toIndex": 39,
+      "fromAnchor": [
+        1.0,
+        0.85
+      ],
+      "toAnchor": [
+        0.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 1648.0,
+      "posY": 1280.0,
+      "sizeX": -512.0,
+      "sizeY": 704.0,
+      "texts": [
+        "arrange",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1648.0,
+          1294.0
+        ],
+        [
+          1494.0,
+          1294.0
+        ],
+        [
+          1494.0,
+          1686.0
+        ],
+        [
+          1514.0,
+          1686.0
+        ],
+        [
+          1514.0,
+          1970.0
+        ],
+        [
+          1136.0,
+          1970.0
+        ]
+      ],
+      "fromIndex": 12,
+      "toIndex": 46,
+      "fromAnchor": [
+        0.5,
+        1.0
+      ],
+      "toAnchor": [
+        0.15,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 1360.0,
+      "posY": 1984.0,
+      "sizeX": 960.0,
+      "sizeY": -1632.0,
+      "texts": [
+        "изменяет",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1360.0,
+          1970.0
+        ],
+        [
+          2262.0,
+          1970.0
+        ],
+        [
+          2262.0,
+          366.0
+        ],
+        [
+          2320.0,
+          366.0
+        ]
+      ],
+      "fromIndex": 46,
+      "toIndex": 15,
+      "fromAnchor": [
+        0.85,
+        0.0
+      ],
+      "toAnchor": [
+        0.15,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 1408.0,
+      "posY": 2228.8,
+      "sizeX": 128.0,
+      "sizeY": -164.80000000000018,
+      "texts": [
+        "маршруты",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1522.0,
+          2228.8
+        ],
+        [
+          1522.0,
+          2064.0
+        ]
+      ],
+      "fromIndex": 46,
+      "toIndex": 47,
+      "fromAnchor": [
+        1.0,
+        0.85
+      ],
+      "toAnchor": [
+        0.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 1408.0,
+      "posY": 2027.2,
+      "sizeX": 1312.0,
+      "sizeY": -795.2,
+      "texts": [
+        "стволы",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1422.0,
+          2027.2
+        ],
+        [
+          1422.0,
+          1834.0
+        ],
+        [
+          2706.0,
+          1834.0
+        ],
+        [
+          2706.0,
+          1232.0
+        ]
+      ],
+      "fromIndex": 46,
+      "toIndex": 19,
+      "fromAnchor": [
+        1.0,
+        0.15
+      ],
+      "toAnchor": [
+        0.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 1387.2,
+      "posY": 2368.0,
+      "sizeX": 1044.8,
+      "sizeY": -2016.0,
+      "texts": [
+        "проверяет",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1387.2,
+          2354.0
+        ],
+        [
+          2262.0,
+          2354.0
+        ],
+        [
+          2262.0,
+          366.0
+        ],
+        [
+          2432.0,
+          366.0
+        ]
+      ],
+      "fromIndex": 48,
+      "toIndex": 15,
+      "fromAnchor": [
+        0.85,
+        0.0
+      ],
+      "toAnchor": [
+        0.5,
+        1.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 1440.0,
+      "posY": 2464.0,
+      "sizeX": 96.0,
+      "sizeY": -16.0,
+      "texts": [
+        "возвращает",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1522.0,
+          2464.0
+        ],
+        [
+          1522.0,
+          2448.0
+        ]
+      ],
+      "fromIndex": 48,
+      "toIndex": 49,
+      "fromAnchor": [
+        1.0,
+        0.5
+      ],
+      "toAnchor": [
+        0.0,
+        0.5
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    },
+    {
+      "type": "UML Dependency",
+      "posX": 1680.0,
+      "posY": 2528.0,
+      "sizeX": -448.0,
+      "sizeY": 128.0,
+      "texts": [
+        "severity",
+        "",
+        ""
+      ],
+      "points": [
+        [
+          1680.0,
+          2642.0
+        ],
+        [
+          1232.0,
+          2642.0
+        ]
+      ],
+      "fromIndex": 49,
+      "toIndex": 50,
+      "fromAnchor": [
+        0.5,
+        1.0
+      ],
+      "toAnchor": [
+        0.5,
+        0.0
+      ],
+      "labelOffsets": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ]
+      ],
+      "orthogonal": true
+    }
+  ],
+  "date": "2026-12-16 18:40:30",
+  "fontName": "Arial",
+  "fontSize": 12.0
+}

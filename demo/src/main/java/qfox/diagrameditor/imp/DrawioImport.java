@@ -33,8 +33,8 @@ import qfox.diagrameditor.elementShapes.ShapesFactory;
  */
 final class DrawioImport {
 
-    /** В файлах генератора записки шрифт 11 px: геометрия увеличивается пропорционально шрифту редактора. */
-    private static final double SCALE = 1.1;
+    /** Файлы draw.io нарисованы мелким шрифтом: геометрия берётся с запасом, чтобы надписи редактора помещались в фигурах. */
+    private static final double SCALE = 1.3;
 
     private static final Pattern STORE = Pattern.compile("^(\\S+)\\s{2,}(.*)$", Pattern.DOTALL);
     private static final Pattern NUMBER_AT_END = Pattern.compile("(?i)<br\\s*/?>\\s*<br\\s*/?>\\s*([^<]*)$");
@@ -61,6 +61,7 @@ final class DrawioImport {
 
     static ImportModel parse(String text, String name) {
         Element root = graphModel(text);
+        double fileFont = fontSize(root);
         Map<String, Cell> byId = new LinkedHashMap<>();
         List<Cell> order = new ArrayList<>();
         NodeList cells = root.getElementsByTagName("mxCell");
@@ -97,6 +98,7 @@ final class DrawioImport {
         }
 
         ImportModel model = new ImportModel(name);
+        model.fontSize = fileFont;
         List<ImportNode> frames = new ArrayList<>();
         Map<String, ImportNode> nodes = new HashMap<>();
         boolean idef0 = false, dfd = false, usecase = false;
@@ -137,7 +139,7 @@ final class DrawioImport {
             }
             Cell a = byId.get(c.source), b = byId.get(c.target);
             ImportNode from = a == null ? null : nodes.get(a.id), to = b == null ? null : nodes.get(b.id);
-            boolean startHead = arrow(c.st.get("startArrow")), endHead = arrow(c.st.get("endArrow"));
+            boolean startHead = arrow(c.st.get("startArrow"), false), endHead = arrow(c.st.get("endArrow"), true);
             boolean swap = startHead && !endHead;          // наконечник только у начала: связь разворачивается
             if (swap) {
                 ImportNode change = from;
@@ -191,6 +193,42 @@ final class DrawioImport {
         }
         attributes.appendTail(out);
         return out.toString();
+    }
+
+    /** Размер шрифта, которым нарисованы надписи файла: самый частый fontSize у фигур (12, если не задан). */
+    static double fontSize(String text) {
+        return fontSize(graphModel(text));
+    }
+
+    private static double fontSize(Element root) {
+        Map<String, Integer> counts = new HashMap<>();
+        NodeList cells = root.getElementsByTagName("mxCell");
+        for (int i = 0; i < cells.getLength(); i++) {
+            Element cell = (Element) cells.item(i);
+            String style = attr(cell, "style");
+            if (style == null || !"1".equals(attr(cell, "vertex"))) {
+                continue;                      // шрифт связей и подписей не задаёт шрифт схемы
+            }
+            for (String part : style.split(";")) {
+                String s = part.trim();
+                if (s.startsWith("fontSize=")) {
+                    counts.merge(s.substring("fontSize=".length()), 1, Integer::sum);
+                }
+            }
+        }
+        double best = 12;
+        int max = 0;
+        for (Map.Entry<String, Integer> e : counts.entrySet()) {
+            if (e.getValue() > max) {
+                max = e.getValue();
+                try {
+                    best = Double.parseDouble(e.getKey());
+                } catch (NumberFormatException ex) {
+                    // не число — пропускаем
+                }
+            }
+        }
+        return best;
     }
 
     /** Модель графа: из обычного файла или из сжатой страницы (base64 + deflate). */
@@ -488,8 +526,9 @@ final class DrawioImport {
 
     // ------------------------------------------------------------------ связи
 
-    private static boolean arrow(String value) {
-        return value == null || !value.equals("none");
+    /** Наконечник у начала или конца связи: в draw.io по умолчанию он есть только у конца (endArrow), у начала — none. */
+    private static boolean arrow(String value, boolean byDefault) {
+        return value == null ? byDefault : !value.equals("none");
     }
 
     private static String labelOf(Cell c) {
@@ -502,7 +541,7 @@ final class DrawioImport {
     /** Вид связи: по обозначению в файле и по нотации, в которой выдержана схема. */
     private static String edgeType(Cell c, boolean idef0, boolean dfd, boolean idef3, boolean usecase) {
         boolean dashed = "1".equals(c.st.get("dashed"));
-        boolean startHead = arrow(c.st.get("startArrow")), endHead = arrow(c.st.get("endArrow"));
+        boolean startHead = arrow(c.st.get("startArrow"), false), endHead = arrow(c.st.get("endArrow"), true);
         boolean both = startHead && endHead, none = !startHead && !endHead;
         if (idef0 || dfd) {
             return both ? "Ортогональная стрелка (двусторонняя)" : idef0 ? "Дуга IDEF0" : "Поток данных DFD";

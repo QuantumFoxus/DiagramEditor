@@ -3,14 +3,20 @@ package qfox.diagrameditor.controller;
 import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 
 import qfox.diagrameditor.command.AddElementCommand;
+import qfox.diagrameditor.command.AddElementsCommand;
 import qfox.diagrameditor.command.ArrangeCommand;
 import qfox.diagrameditor.command.CommandInvoker;
 import qfox.diagrameditor.command.EditConnectorCommand;
 import qfox.diagrameditor.command.MoveElementCommand;
+import qfox.diagrameditor.command.MoveElementsCommand;
 import qfox.diagrameditor.command.RemoveElementCommand;
+import qfox.diagrameditor.command.RemoveElementsCommand;
 import qfox.diagrameditor.command.ResizeElementCommand;
+import qfox.diagrameditor.command.SetConnectorOrthogonalCommand;
 import qfox.diagrameditor.command.UpdateElementCommand;
 import qfox.diagrameditor.elementShapes.ShapesFactory;
 import qfox.diagrameditor.elements.ConnectorState;
@@ -65,6 +71,15 @@ public class DiagramController {
         }
     }
 
+    /** Добавляет группу элементов одной командой (вставка из буфера). */
+    public void addElements(List<DiagramElement> elements) {
+        if (elements == null || elements.isEmpty()) {
+            return;
+        }
+        invoker.executeCommand(new AddElementsCommand(model, elements));
+        System.out.println("Elements added: " + elements.size());
+    }
+
     /** Добавляет связь, проведённую мышью: с уже привязанными концами и точками излома. */
     public void addConnector(DiagramConnector connector) {
         invoker.executeCommand(new AddElementCommand(model, connector));
@@ -74,6 +89,16 @@ public class DiagramController {
     public void moveElement(DiagramElement element, Point2D newPos) {
         invoker.executeCommand(new MoveElementCommand(model, element, newPos));
         System.out.println("Element moved on: " + newPos.toString());
+    }
+
+    /** Переносит группу выделенных элементов одним действием (отменяется целиком). */
+    public void moveElements(List<DiagramElement> elements, Map<DiagramNode, Point2D> newPositions,
+                             Map<DiagramConnector, ConnectorState> newStates) {
+        if (elements == null || elements.isEmpty()) {
+            return;
+        }
+        invoker.executeCommand(new MoveElementsCommand(model, elements, newPositions, newStates));
+        System.out.println("Elements moved: " + elements.size());
     }
 
     public void updateElement(DiagramElement element, Point2D newPos, Point2D newSize, String[] newTexts) {
@@ -90,10 +115,29 @@ public class DiagramController {
         System.out.println("Element updated: new position = " + element.getPosition().toString() + " new size = " + element.getSize().toString() + " Texts:" + Arrays.deepToString(element.getTexts()));
     }
 
+    /** Изменение из панели параметров: применяется сразу, coalesce объединяет серию правок в один шаг отмены. */
+    public void updateElementLive(DiagramElement element, Point2D newPos, Point2D newSize, String[] newTexts,
+                                  Boolean newBold, Boolean newItalic, boolean coalesce) {
+        if (newPos == null && newSize == null && newTexts == null && newBold == null && newItalic == null) {
+            return;
+        }
+        invoker.executeCommand(new UpdateElementCommand(element, newPos, newSize, newTexts, newBold, newItalic), coalesce);
+        System.out.println("Element updated: new position = " + element.getPosition().toString() + " new size = " + element.getSize().toString() + " Texts:" + Arrays.deepToString(element.getTexts()));
+    }
+
     /** Фиксирует изменение формы связи, сделанное в холсте, чтобы его можно было отменить. */
     public void editConnector(DiagramConnector connector, ConnectorState before) {
         invoker.executeCommand(new EditConnectorCommand(connector, before));
         System.out.println("Connector edited: " + connector.getType());
+    }
+
+    /** Переключает связь между ортогональной и прямой (отменяется). */
+    public void setConnectorOrthogonal(DiagramConnector connector, boolean orthogonal) {
+        if (connector.isOrthogonal() == orthogonal) {
+            return;
+        }
+        invoker.executeCommand(new SetConnectorOrthogonalCommand(connector, orthogonal));
+        System.out.println("Connector orthogonal: " + orthogonal);
     }
 
     public void resizeElement(DiagramElement element, Point2D newSize) {
@@ -106,6 +150,15 @@ public class DiagramController {
         System.out.println("Element removed");
     }
 
+    /** Удаляет несколько выбранных элементов одной командой (отмена возвращает все). */
+    public void removeElements(List<DiagramElement> elements) {
+        if (elements == null || elements.isEmpty()) {
+            return;
+        }
+        invoker.executeCommand(new RemoveElementsCommand(model, elements));
+        System.out.println("Elements removed: " + elements.size());
+    }
+
     public Diagram getModel() {
         return model;
     }
@@ -116,7 +169,8 @@ public class DiagramController {
             history.saveToFile(memento, file);
             System.out.println("Diagram saved");
         } catch (IOException e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Не удалось сохранить файл «" + file.getName() + "»: "
+                    + (e.getMessage() == null ? e.toString() : e.getMessage()), e);
         }
     }
 
@@ -127,7 +181,8 @@ public class DiagramController {
             invoker.clear();
             System.out.println("Diagram loaded");
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Не удалось открыть файл «" + file.getName() + "»: "
+                    + (e.getMessage() == null ? e.toString() : e.getMessage()), e);
         }
     }
 
@@ -154,6 +209,10 @@ public class DiagramController {
 
     public boolean isUndoEmpty() {
         return !invoker.canUndo();
+    }
+
+    public boolean isRedoEmpty() {
+        return !invoker.canRedo();
     }
 
 }

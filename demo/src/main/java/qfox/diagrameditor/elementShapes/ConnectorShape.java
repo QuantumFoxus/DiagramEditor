@@ -85,8 +85,8 @@ public class ConnectorShape implements Shape {
 
         // u — направление движения к концу линии: у начала линии оно идёт от следующей точки к началу
         Point2D startTip = points.get(0), endTip = points.get(points.size() - 1);
-        addHead(group, startTip, direction(pts.get(1), startTip), startHead);
-        addHead(group, endTip, direction(pts.get(n - 2), endTip), endHead);
+        addHead(group, startTip, direction(points.get(1), startTip), startHead);
+        addHead(group, endTip, direction(points.get(n - 2), endTip), endHead);
         if (highlighted) {
             recolor(group, HIGHLIGHT);
         }
@@ -101,13 +101,38 @@ public class ConnectorShape implements Shape {
         this.highlighted = highlighted;
     }
 
+    /**
+     * Перекрашивает уже нарисованную линию при выделении и снятии выделения —
+     * без пересоздания узлов, чтобы подписи и маркеры не теряли связь с холстом.
+     */
+    public static void paintHighlight(Node node, boolean highlighted) {
+        if (node instanceof Group group) {
+            Color normal = CanvasPalette.ink();
+            Color from = highlighted ? normal : HIGHLIGHT;
+            Color to = highlighted ? HIGHLIGHT : normal;
+            for (Node child : group.getChildren()) {
+                if (child instanceof javafx.scene.shape.Shape shape) {
+                    if (from.equals(shape.getStroke())) {
+                        shape.setStroke(to);
+                    }
+                    if (from.equals(shape.getFill())) {
+                        shape.setFill(to);
+                    }
+                } else {
+                    paintHighlight(child, highlighted);
+                }
+            }
+        }
+    }
+
     private static void recolor(Group group, Color color) {
+        Color normal = CanvasPalette.ink();
         for (Node node : group.getChildren()) {
             if (node instanceof javafx.scene.shape.Shape shape) {
-                if (Color.BLACK.equals(shape.getStroke())) {
+                if (normal.equals(shape.getStroke())) {
                     shape.setStroke(color);
                 }
-                if (Color.BLACK.equals(shape.getFill())) {
+                if (normal.equals(shape.getFill())) {
                     shape.setFill(color);
                 }
             } else if (node instanceof Group inner) {
@@ -148,12 +173,12 @@ public class ConnectorShape implements Shape {
                     tip.getX() - 12 * u.getX() + 5 * p.getX(), tip.getY() - 12 * u.getY() + 5 * p.getY(),
                     tip.getX(), tip.getY(),
                     tip.getX() - 12 * u.getX() - 5 * p.getX(), tip.getY() - 12 * u.getY() - 5 * p.getY()));
-            case EMPTY -> group.getChildren().add(Figures.polygon(Color.WHITE,
+            case EMPTY -> group.getChildren().add(Figures.polygon(CanvasPalette.background(),
                     tip.getX(), tip.getY(),
                     tip.getX() - 14 * u.getX() + 7 * p.getX(), tip.getY() - 14 * u.getY() + 7 * p.getY(),
                     tip.getX() - 14 * u.getX() - 7 * p.getX(), tip.getY() - 14 * u.getY() - 7 * p.getY()));
             case DIAMOND, DIAMOND_EMPTY -> group.getChildren().add(Figures.polygon(
-                    type == ArrowShape.HEAD_TYPES.DIAMOND ? Color.BLACK : Color.WHITE,
+                    type == ArrowShape.HEAD_TYPES.DIAMOND ? CanvasPalette.ink() : CanvasPalette.background(),
                     tip.getX(), tip.getY(),
                     tip.getX() - 9 * u.getX() + 5.5 * p.getX(), tip.getY() - 9 * u.getY() + 5.5 * p.getY(),
                     tip.getX() - 18 * u.getX(), tip.getY() - 18 * u.getY(),
@@ -200,7 +225,7 @@ public class ConnectorShape implements Shape {
 
     private static void circleBefore(Group group, Point2D tip, Point2D u, double d) {
         Point2D c = tip.subtract(u.multiply(d));
-        group.getChildren().add(Figures.circle(c.getX(), c.getY(), 4.5, Color.WHITE));
+        group.getChildren().add(Figures.circle(c.getX(), c.getY(), 4.5, CanvasPalette.background()));
     }
 
     private static Point2D back(Point2D point, Point2D toward, double d) {
@@ -251,7 +276,7 @@ public class ConnectorShape implements Shape {
         cover.getElements().add(new MoveTo(x + HOP, y));
         Figures.arc(cover, x, y, HOP, HOP, 0, -180);
         cover.getElements().add(new ClosePath());
-        Figures.style(cover, Color.WHITE, null, 0);
+        Figures.style(cover, CanvasPalette.background(), null, 0);
 
         Path arc = new Path();
         arc.getElements().add(new MoveTo(x + HOP, y));
