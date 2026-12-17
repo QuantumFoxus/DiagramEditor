@@ -166,6 +166,7 @@ target\image\bin\DiagramEditor.bat --import out_dir --png схемы\*.mmd
 - [Сообщить об ошибке](https://github.com/QuantumFoxus/DiagramEditor/issues/new?template=bug_report.yml)
 - [Предложить улучшение](https://github.com/QuantumFoxus/DiagramEditor/issues/new?template=feature_request.yml)
 - [Предложить элемент или нотацию](https://github.com/QuantumFoxus/DiagramEditor/issues/new?template=notation_request.yml)
+- [Kanban-доска проекта](https://github.com/users/QuantumFoxus/projects/2)
 - [Обсуждения и вопросы](https://github.com/QuantumFoxus/DiagramEditor/discussions)
 - [Список Issues](https://github.com/QuantumFoxus/DiagramEditor/issues)
 - [Последний релиз](https://github.com/QuantumFoxus/DiagramEditor/releases/latest)
