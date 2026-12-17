@@ -594,6 +594,30 @@ public final class DiagramArrange {
     // ------------------------------------------------------------------ маршруты
 
     private static void computeRoutes(List<DiagramNode> nodes, List<DiagramConnector> connectors) {
+        record SideKey(DiagramNode node, String side) {
+        }
+        record EndLane(double coord, int order, DiagramConnector connector) {
+        }
+        Map<DiagramConnector, Double> laneExtra = new IdentityHashMap<>();
+        Map<SideKey, List<EndLane>> bySide = new LinkedHashMap<>();
+        int order = 0;
+        for (DiagramConnector c : connectors) {
+            if (c.getFromElement() instanceof DiagramNode n && c.getFromAnchor() != null) {
+                String side = anchorSide(c.getFromAnchor());
+                double coord = side.equals("E") || side.equals("W") ? c.getFromAnchor().getY() : c.getFromAnchor().getX();
+                bySide.computeIfAbsent(new SideKey(n, side), k -> new ArrayList<>())
+                        .add(new EndLane(coord, order++, c));
+            }
+        }
+        // Несколько связей, выходящих с одной стороны блока, получают разную длину первого отрезка,
+        // чтобы их повороты не ложились на одну вертикальную/горизонтальную полосу.
+        for (List<EndLane> group : bySide.values()) {
+            group.sort(Comparator.comparingDouble(EndLane::coord).reversed().thenComparingInt(EndLane::order));
+            for (int i = 0; i < group.size(); i++) {
+                laneExtra.put(group.get(i).connector(), i * PARALLEL_LANE);
+            }
+        }
+
         List<double[]> occupied = new ArrayList<>();     // уже проложенные участки: новые не идут поверх них
         for (DiagramConnector c : connectors) {
             DiagramNode a = c.getFromElement() instanceof DiagramNode n ? n : null;
@@ -627,7 +651,8 @@ public final class DiagramArrange {
                 double gap = n == a || n == b ? clearance : isLabelNode(n) ? LABEL_CLEARANCE : clearance;
                 obstacles.add(Rects.inflate(rect(n), gap));
             }
-            double stubA = endpointStub(a, start, outA, clearance);
+            Double extra = laneExtra.get(c);
+            double stubA = endpointStub(a, start, outA, clearance) + (extra != null && a != null ? extra : 0);
             double stubB = endpointStub(b, end, outB, clearance);
             List<Point2D> path = OrthoRouter.route(start, outA, end, outB, obstacles, stubA, stubB, occupied);
             if (path != null) {
@@ -676,8 +701,8 @@ public final class DiagramArrange {
     }
 
     /**
-     * Минимальное расстояние от контура блока до поворота линии: не меньше STUB и чуть больше
-     * длины самого длинного наконечника связи, чтобы линия не поворачивала вплотную к блоку.
+     * Минимальное расстояние от контура блока до поворота линии: не меньше STUB и не меньше
+     * удвоенной длины самого длинного наконечника связи.
      */
     private static double connectorClearance(DiagramConnector connector) {
         ConnectorStyle style = ShapesFactory.connectorStyle(connector.getType());
@@ -685,7 +710,15 @@ public final class DiagramArrange {
             return STUB;
         }
         double head = Math.max(CheckRules.headLength(style.start()), CheckRules.headLength(style.end()));
-        return Math.max(STUB, head + CheckRules.HEAD_SEPARATION);
+        return Math.max(STUB, 2 * head);
+    }
+
+    private static String anchorSide(Point2D anchor) {
+        double u = anchor.getX(), v = anchor.getY();
+        if (Math.abs(u - 0.5) >= Math.abs(v - 0.5)) {
+            return u >= 0.5 ? "E" : "W";
+        }
+        return v >= 0.5 ? "S" : "N";
     }
 
     private static Point2D outward(Point2D anchor) {

@@ -167,7 +167,7 @@ public final class ConnectorTrunks {
         }
     }
 
-    /** Минимальная длина прямого участка у дальнего конца связи: не короче наконечника с запасом. */
+    /** Минимальная длина прямого участка у дальнего конца связи: не короче удвоенного наконечника. */
     private static double endpointStub(Leg leg) {
         ConnectorStyle style = ShapesFactory.connectorStyle(leg.connector.getType());
         double head = 0;
@@ -175,7 +175,7 @@ public final class ConnectorTrunks {
             head = Math.max(CheckRules.headLength(leg.start ? style.end() : style.start()),
                     CheckRules.headLength(leg.start ? style.start() : style.end()));
         }
-        return Math.max(16, head + CheckRules.HEAD_SEPARATION);
+        return Math.max(16, 2 * head);
     }
 
     /** Сдвигает первый изгиб связи на delta вдоль её начального направления (от общей точки). */
