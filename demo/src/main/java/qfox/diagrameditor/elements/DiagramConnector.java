@@ -434,67 +434,67 @@ public class DiagramConnector implements DiagramElement {
     private static final Port FREE = new Port(null, null, null);
 
     /**
-     * Ортогональная прокладка: конец отходит от своей стороны узла, промежуточную точку линия проходит
-     * вдоль хорды между её соседями, а между соседними опорными точками вставляются углы.
+     * Ортогональная прокладка: конец отходит от своей стороны узла, каждая промежуточная точка становится
+     * поворотом маршрута (линия входит в неё по одной оси и выходит по другой), а между соседними опорными
+     * точками при необходимости вставляются углы.
      */
     private List<Point2D> ortho(ArrayList<Point2D> base) {
         int n = base.size();
         if (n < 2) {
             return base;
         }
-        snapBase(base);
-        ArrayList<Port> ports = new ArrayList<>();
+        ArrayList<Port> enter = new ArrayList<>();
+        ArrayList<Port> leave = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            enter.add(null);
+            leave.add(null);
+        }
         for (int i = 0; i < n; i++) {
             if (i == 0 || i == n - 1) {
                 boolean start = i == 0;
-                ports.add(port(start ? fromElement : toElement, start ? fromAnchor : toAnchor, start));
+                Port fixed = port(start ? fromElement : toElement, start ? fromAnchor : toAnchor, start);
+                if (start) {
+                    leave.set(0, fixed);
+                } else {
+                    enter.set(n - 1, fixed);
+                }
             } else {
-                boolean alongX = Math.abs(base.get(i + 1).getX() - base.get(i - 1).getX())
-                        >= Math.abs(base.get(i + 1).getY() - base.get(i - 1).getY());
-                ports.add(new Port(alongX, null, null));
+                // Точка излома задаёт сам поворот: оси подхода и отхода выбираются по соседним точкам
+                // и делаются разными, если точка не лежит на одной прямой с соседями.
+                Point2D prev = base.get(i - 1), cur = base.get(i), next = base.get(i + 1);
+                double dxIn = cur.getX() - prev.getX(), dyIn = cur.getY() - prev.getY();
+                double dxOut = next.getX() - cur.getX(), dyOut = next.getY() - cur.getY();
+                boolean straightX = Math.abs(dyIn) < EPS && Math.abs(dyOut) < EPS;
+                boolean straightY = Math.abs(dxIn) < EPS && Math.abs(dxOut) < EPS;
+                boolean alongIn;
+                boolean alongOut;
+                if (straightX) {
+                    alongIn = true;
+                    alongOut = true;
+                } else if (straightY) {
+                    alongIn = false;
+                    alongOut = false;
+                } else {
+                    alongIn = Math.abs(dxIn) >= Math.abs(dyIn);
+                    alongOut = Math.abs(dxOut) >= Math.abs(dyOut);
+                    if (alongIn == alongOut) {
+                        alongOut = !alongIn;        // в точке излома направление меняется на перпендикулярное
+                    }
+                }
+                enter.set(i, new Port(alongIn, null, null));
+                leave.set(i, new Port(alongOut, null, null));
             }
         }
         ArrayList<Point2D> out = new ArrayList<>();
         out.add(base.get(0));
         for (int i = 1; i < n; i++) {
-            routeLeg(out, base.get(i - 1), ports.get(i - 1), base.get(i), ports.get(i));
+            routeLeg(out, base.get(i - 1), leave.get(i - 1), base.get(i), enter.get(i));
         }
         return clean(out);
     }
 
     /** Почти совпадающие координаты опорных точек (ближе SNAP) считаются одной линией — без мелких уступов. */
     private static final double SNAP = 8;
-
-    /** Выравнивает координаты промежуточных точек по ближайшей координате соседних опорных точек. */
-    private static void snapBase(ArrayList<Point2D> base) {
-        int n = base.size();
-        if (n < 3) {
-            return;
-        }
-        for (int i = 1; i < n - 1; i++) {
-            Point2D p = base.get(i);
-            double x = p.getX(), y = p.getY(), sx = x, sy = y;
-            double bestX = SNAP, bestY = SNAP;
-            for (int j = 0; j < n; j++) {
-                if (j == i) {
-                    continue;
-                }
-                Point2D q = base.get(j);
-                double ddx = Math.abs(q.getX() - x), ddy = Math.abs(q.getY() - y);
-                if (ddx < bestX) {
-                    bestX = ddx;
-                    sx = q.getX();
-                }
-                if (ddy < bestY) {
-                    bestY = ddy;
-                    sy = q.getY();
-                }
-            }
-            if (sx != x || sy != y) {
-                base.set(i, new Point2D(sx, sy));
-            }
-        }
-    }
 
     /** Конец на стороне узла: ось стороны, направление (из узла — для начала, в узел — для конца) и габарит узла. */
     private static Port port(DiagramElement element, Point2D anchor, boolean start) {
