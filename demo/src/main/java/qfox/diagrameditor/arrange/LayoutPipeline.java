@@ -49,7 +49,7 @@ public final class LayoutPipeline {
             kind = DiagramKind.TREE;
         }
         LayoutConstraints constraints = LayoutConstraints.of(connectors, gridSize);
-        DiagramArrange.CoreStats stats = DiagramArrange.arrangeCore(diagram, gridSize, priority, kind, constraints);
+        DiagramArrange.CoreStats stats = DiagramArrange.arrangeCore(diagram, priority, kind, constraints);
         int moved = 0;
         for (DiagramNode node : nodes) {
             if (isBlock(node) && before.get(node).distance(node.getPosition()) > 1.0) {

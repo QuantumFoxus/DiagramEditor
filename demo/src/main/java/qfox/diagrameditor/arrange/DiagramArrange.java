@@ -73,8 +73,9 @@ public final class DiagramArrange {
 
     /**
      * Упорядочивает диаграмму на месте; gridSize > 1 — блоки и рамки выравниваются по сетке
-     * с этим шагом (размеры кратны шагу, положение — на узлах сетки). priority — выделенные
-     * пользователем связи, которые прокладываются с повышенным приоритетом.
+     * с этим шагом, но не грубее 16 px (при выбранной большей сетке раскладка использует 16 px;
+     * при шаге 1 выравнивания нет). priority — выделенные пользователем связи, которые
+     * прокладываются с повышенным приоритетом.
      */
     public static void arrange(Diagram diagram, double gridSize) {
         arrange(diagram, gridSize, List.of());
@@ -91,10 +92,10 @@ public final class DiagramArrange {
     }
 
     /** Основной проход раскладки; возвращает статистику раскладки и маршрутизации. */
-    static CoreStats arrangeCore(Diagram diagram, double gridSize, Collection<DiagramConnector> priority,
+    static CoreStats arrangeCore(Diagram diagram, Collection<DiagramConnector> priority,
                                  String kind, LayoutConstraints constraints) {
         CoreStats stats = new CoreStats();
-        double grid = gridSize > 1 ? gridSize : 0;
+        double grid = constraints.grid > 1 ? constraints.grid : 0;
         List<DiagramNode> nodes = new ArrayList<>();
         List<DiagramConnector> connectors = new ArrayList<>();
         for (DiagramElement el : diagram.getElements()) {

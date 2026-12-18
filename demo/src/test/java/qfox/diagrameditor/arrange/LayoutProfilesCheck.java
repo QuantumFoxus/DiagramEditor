@@ -192,6 +192,30 @@ public final class LayoutProfilesCheck {
         checkNoErrors(cls, "class");
     }
 
+    /** При выборе крупной сетки раскладка всё равно выравнивает блоки с шагом не грубее 16 px. */
+    private static void gridSnapping() {
+        check(LayoutConstraints.of(List.of(), 64).grid == 16, "для сетки 64 раскладка использует шаг 16");
+        check(LayoutConstraints.of(List.of(), 32).grid == 16, "для сетки 32 раскладка использует шаг 16");
+        check(LayoutConstraints.of(List.of(), 8).grid == 8, "более мелкая сетка 8 сохраняется");
+        check(LayoutConstraints.of(List.of(), 1).grid == 0, "режим без сетки сохраняется");
+        Diagram d = new Diagram("grid");
+        DiagramNode a = node(d, "Процесс", 100, 107, "A");
+        DiagramNode b = node(d, "Процесс", 113, 101, "B");
+        link(d, a, b, "Ортогональная стрелка");
+        DiagramArrange.arrange(d, 64);
+        for (DiagramNode n : new DiagramNode[]{a, b}) {
+            Point2D p = n.getPosition(), sz = n.getSize();
+            check(onStep(p.getX(), 16) && onStep(p.getY(), 16),
+                    "положение блока кратно 16 при выбранной сетке 64: " + p);
+            check(onStep(sz.getX(), 16) && onStep(sz.getY(), 16),
+                    "размер блока кратен 16 при выбранной сетке 64: " + sz);
+        }
+    }
+
+    private static boolean onStep(double value, double step) {
+        return Math.abs(value / step - Math.round(value / step)) < 1e-6;
+    }
+
     /** Слоистая раскладка должна устранять пересечение двух связей перестановкой в слое. */
     private static void crossingMinimization() {
         Diagram d = new Diagram("crossing");
@@ -261,6 +285,7 @@ public final class LayoutProfilesCheck {
             try {
                 profiles();
                 crossingMinimization();
+                gridSnapping();
                 priority();
             } catch (Throwable t) {
                 error[0] = t;
