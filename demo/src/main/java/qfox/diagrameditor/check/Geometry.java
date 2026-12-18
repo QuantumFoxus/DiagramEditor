@@ -25,7 +25,8 @@ final class Geometry {
 
     /** Рамки-контейнеры: группы, дорожки, фрагменты. Они могут содержать узлы и не считаются блоками. */
     static final Set<String> FRAME_TYPES = Set.of("Рамка", "Пунктирная рамка", "Фрагмент",
-            "Раздел (горизонтальный)", "Раздел (вертикальный)", "Составное состояние");
+            "Раздел (горизонтальный)", "Раздел (вертикальный)", "Составное состояние",
+            "Пул BPMN", "Дорожка BPMN");
 
     /** Узел диаграммы с габаритом. */
     static final class NodeBox {
@@ -190,44 +191,7 @@ final class Geometry {
         for (NodeBox box : nodes) {
             types.add(box.type);
         }
-        if (types.contains("Линия жизни") || types.contains("Самовызов") || types.contains("Фрагмент")) {
-            return "sequence";
-        }
-        if (types.contains("Актёр") || types.contains("Вариант использования")) {
-            return "usecase";
-        }
-        if (types.contains("Работа IDEF0")) {
-            return "idef0";
-        }
-        if (types.contains("Работа IDEF3") || types.contains("Узел IDEF3") || types.contains("Узел IDEF3 (чёрный)") || types.contains("Референт")) {
-            return "idef3";
-        }
-        if (types.contains("Процесс DFD") || types.contains("Накопитель данных") || types.contains("Внешняя сущность")) {
-            return "dfd";
-        }
-        if (types.contains("Действие") || types.contains("Синхронизация") || types.contains("Завершение потока")
-                || types.contains("Передача сигнала") || types.contains("Приём сигнала")) {
-            return "activity";
-        }
-        if (types.contains("Состояние") || types.contains("Составное состояние")) {
-            return "state";
-        }
-        if (types.contains("UML Class 2 fields") || types.contains("UML Interface") || types.contains("UML Class 1 field")
-                || types.contains("UML Abstract class") || types.contains("UML Enumeration")) {
-            return "class";
-        }
-        if (types.contains("Сущность") || types.contains("Сущность с атрибутами") || types.contains("Связь сущностей") || types.contains("Атрибут")) {
-            return types.contains("Связь сущностей") || types.contains("Атрибут") ? "er-chen" : "er-foot";
-        }
-        if (types.contains("Терминатор") || types.contains("Процесс") || types.contains("Данные") || types.contains("Документ")
-                || types.contains("Подпрограмма") || types.contains("Соединитель") || types.contains("Подготовка") || types.contains("Решение")) {
-            return "gost";
-        }
-        if (types.contains("Компонент") || types.contains("Узел") || types.contains("Узел (3D)") || types.contains("Артефакт")
-                || types.contains("Предоставляемый интерфейс") || types.contains("Требуемый интерфейс")) {
-            return "component";
-        }
-        return "generic";
+        return qfox.diagrameditor.arrange.DiagramKind.detect(types);
     }
 
     // ------------------------------------------------------------------ геометрия

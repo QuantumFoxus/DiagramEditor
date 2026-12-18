@@ -374,7 +374,13 @@ public class MainController implements CanvasListener {
      * и возвращает находки проверки после упорядочивания. Действие отменяется как обычная правка.
      */
     public List<Issue> arrangeCurrent() {
-        controller.arrangeDiagram(view.getGridSize());
+        List<DiagramConnector> priority = new ArrayList<>();
+        for (DiagramElement selected : view.getSelectedElements()) {
+            if (selected instanceof DiagramConnector connector) {
+                priority.add(connector);
+            }
+        }
+        controller.arrangeDiagram(view.getGridSize(), priority);
         view.unselect();
         applyDiagramFont();
         updateCanvas();

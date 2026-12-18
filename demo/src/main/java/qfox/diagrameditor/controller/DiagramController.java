@@ -3,6 +3,7 @@ package qfox.diagrameditor.controller;
 import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -200,10 +201,15 @@ public class DiagramController {
 
     /** То же с выравниванием блоков по сетке с шагом grid (0 или 1 — без выравнивания). */
     public void arrangeDiagram(double grid) {
+        arrangeDiagram(grid, List.of());
+    }
+
+    /** То же с приоритетными (выделенными) соединителями. */
+    public void arrangeDiagram(double grid, Collection<DiagramConnector> priority) {
         if (model.getElements().isEmpty()) {
             return;
         }
-        invoker.executeCommand(new ArrangeCommand(model, grid));
+        invoker.executeCommand(new ArrangeCommand(model, grid, priority));
         System.out.println("Diagram arranged");
     }
 

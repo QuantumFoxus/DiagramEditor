@@ -2,6 +2,7 @@ package qfox.diagrameditor.arrange;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
@@ -49,6 +50,8 @@ public final class DiagramArrange {
 
     private static final Set<String> FRAME_TYPES = Set.of("Рамка", "Пунктирная рамка", "Фрагмент",
             "Раздел (горизонтальный)", "Раздел (вертикальный)", "Составное состояние");
+    /** Фоновые контейнеры/линии, которые не раздвигаются как обычные блоки. */
+    private static final Set<String> BACKGROUND_TYPES = Set.of("Пул BPMN", "Дорожка BPMN", "Линия жизни");
     private static final double PAD = 12;            // отступ от узлов до рамки группы
     private static final double TITLE = 30;          // полоса заголовка рамки
     private static final double STUB = 16;           // минимальный отступ линии от контура блока
@@ -70,9 +73,27 @@ public final class DiagramArrange {
 
     /**
      * Упорядочивает диаграмму на месте; gridSize > 1 — блоки и рамки выравниваются по сетке
-     * с этим шагом (размеры кратны шагу, положение — на узлах сетки).
+     * с этим шагом (размеры кратны шагу, положение — на узлах сетки). priority — выделенные
+     * пользователем связи, которые прокладываются с повышенным приоритетом.
      */
     public static void arrange(Diagram diagram, double gridSize) {
+        arrange(diagram, gridSize, List.of());
+    }
+
+    public static void arrange(Diagram diagram, double gridSize, Collection<DiagramConnector> priority) {
+        LayoutPipeline.run(diagram, gridSize, priority);
+    }
+
+    /** Итоги одного прохода упорядочивания для журнала метрик. */
+    static final class CoreStats {
+        boolean layeredApplied;
+        int iterations;
+    }
+
+    /** Основной проход раскладки; возвращает статистику раскладки и маршрутизации. */
+    static CoreStats arrangeCore(Diagram diagram, double gridSize, Collection<DiagramConnector> priority,
+                                 String kind, LayoutConstraints constraints) {
+        CoreStats stats = new CoreStats();
         double grid = gridSize > 1 ? gridSize : 0;
         List<DiagramNode> nodes = new ArrayList<>();
         List<DiagramConnector> connectors = new ArrayList<>();
@@ -84,20 +105,12 @@ public final class DiagramArrange {
             }
         }
         if (nodes.isEmpty()) {
-            return;
+            return stats;
         }
-        // В диаграмме классов по умолчанию прямые связи (ассоциации, композиция и т. п.) тоже
-        // раскладываются ортогонально; явно заданную пользователем прямую связь не меняем.
-        boolean classDiagram = false;
-        for (DiagramNode node : nodes) {
-            String type = node.getType();
-            if (type.startsWith("UML Class") || type.equals("UML Abstract class")
-                    || type.equals("UML Interface") || type.equals("UML Enumeration")) {
-                classDiagram = true;
-                break;
-            }
-        }
-        if (classDiagram) {
+        // Для нотаций с профильной ортогонализацией по умолчанию прямые связи (ассоциации,
+        // сообщения вариантов использования и т. п.) раскладываются ортогонально; явно
+        // заданную пользователем прямую связь (orthogonalOverride == false) не меняем.
+        if (NotationProfile.of(kind).orthogonalizeDefaultStraight) {
             for (DiagramConnector connector : connectors) {
                 if (!connector.isOrthogonal() && connector.getOrthogonalOverride() == null) {
                     connector.setOrthogonal(true);
@@ -128,15 +141,37 @@ public final class DiagramArrange {
                 members.put(frame, list);
             }
         }
-        // 3. выравнивание по сетке и раздвижка блоков и рамок
-        double maxRouteClearance = STUB;
-        for (DiagramConnector connector : connectors) {
-            maxRouteClearance = Math.max(maxRouteClearance, connectorClearance(connector));
+        // Если рамки перекрываются (например, вырожденная схема со всеми фигурами сразу),
+        // узел закрепляется только за самой маленькой объемлющей рамкой: иначе единицы
+        // раздвижки и пересчёт рамок усиливают друг друга и координаты расходятся.
+        Map<DiagramNode, DiagramNode> frameOwner = new IdentityHashMap<>();
+        for (DiagramNode frame : containers) {
+            for (DiagramNode member : members.get(frame)) {
+                DiagramNode old = frameOwner.get(member);
+                if (old == null || frameArea(frame) < frameArea(old)) {
+                    frameOwner.put(member, frame);
+                }
+            }
         }
-        // запас между любыми блоками: два отступа линии от контуров плюс полоса для параллельной линии;
-        // свободные надписи отодвигаются от блоков, чтобы не перекрывать отступ линии у порта
-        double minBlockGap = 2 * maxRouteClearance + 2 * PARALLEL_LANE + STUB;
-        double labelBlockGap = maxRouteClearance + LABEL_CLEARANCE;
+        for (int i = containers.size() - 1; i >= 0; i--) {
+            DiagramNode frame = containers.get(i);
+            List<DiagramNode> list = members.get(frame);
+            list.removeIf(member -> frameOwner.get(member) != frame);
+            if (list.isEmpty()) {
+                containers.remove(i);
+                members.remove(frame);
+            }
+        }
+        // 3. выравнивание по сетке и раздвижка блоков и рамок
+        double minBlockGap = constraints.minBlockGap;
+        double labelBlockGap = constraints.labelBlockGap;
+        if (grid > 0) {
+            for (DiagramNode node : nodes) {
+                snapNodeToGrid(node, grid);
+            }
+            refitFrames(members, grid);
+        }
+        stats.layeredApplied = LayeredLayout.apply(kind, nodes, connectors, containers, members, constraints);
         if (grid > 0) {
             for (DiagramNode node : nodes) {
                 snapNodeToGrid(node, grid);
@@ -144,6 +179,7 @@ public final class DiagramArrange {
             refitFrames(members, grid);
         }
         for (int round = 0; round < ROUNDS; round++) {
+            stats.iterations++;
             boolean moved = separateBlocks(nodes, connectors, grid, minBlockGap, labelBlockGap);
             refitFrames(members, grid);
             boolean units = separateUnits(nodes, connectors, containers, members, grid, minBlockGap, labelBlockGap);
@@ -156,9 +192,13 @@ public final class DiagramArrange {
             alignToCanvas(nodes, grid);
         }
         // 4. якоря на сторонах, маршруты, подписи
-        computeAnchors(nodes, connectors);
-        computeRoutes(nodes, connectors);
+        computeAnchors(nodes, connectors, kind);
+        computeRoutes(nodes, connectors, priority);
+        // 5. локальная оптимизация: освобождение коридоров и повторная маршрутизация
+        stats.iterations += optimizeLayout(nodes, connectors, containers, members, grid, priority,
+                constraints, kind);
         ConnectorTrunks.harmonize(diagram);
+        resolveParallelRoutes(nodes, connectors, priority, constraints);
         // подписи разводятся с учётом тех же «мостиков», которые затем нарисует холст
         Map<DiagramConnector, List<Point2D>> hops = DiagramConnector.computeHops(connectors);
         for (DiagramConnector connector : connectors) {
@@ -166,6 +206,7 @@ public final class DiagramArrange {
         }
         declutterLabels(nodes, connectors);
         diagram.setOrigin(null);        // раскладка больше не исходная: требования проверяются строго
+        return stats;
     }
 
     // ------------------------------------------------------------------ фигуры и текст
@@ -308,7 +349,7 @@ public final class DiagramArrange {
                                           double grid, double minBlockGap, double labelBlockGap) {
         List<Item> items = new ArrayList<>();
         for (DiagramNode node : nodes) {
-            if (!FRAME_TYPES.contains(node.getType())) {
+            if (!FRAME_TYPES.contains(node.getType()) && !BACKGROUND_TYPES.contains(node.getType())) {
                 items.add(new NodeItem(node));
             }
         }
@@ -329,7 +370,7 @@ public final class DiagramArrange {
             units.add(new UnitItem(parts));
         }
         for (DiagramNode node : nodes) {
-            if (FRAME_TYPES.contains(node.getType()) || inUnit.contains(node)) {
+            if (FRAME_TYPES.contains(node.getType()) || BACKGROUND_TYPES.contains(node.getType()) || inUnit.contains(node)) {
                 continue;
             }
             units.add(new NodeItem(node));
@@ -511,7 +552,7 @@ public final class DiagramArrange {
 
     // ------------------------------------------------------------------ якоря и стороны
 
-    private static void computeAnchors(List<DiagramNode> nodes, List<DiagramConnector> connectors) {
+    private static void computeAnchors(List<DiagramNode> nodes, List<DiagramConnector> connectors, String kind) {
         for (DiagramConnector c : connectors) {
             while (!c.getPoints().isEmpty()) {
                 c.removePoint(0);
@@ -520,6 +561,10 @@ public final class DiagramArrange {
                 c.setLabelOffset(i, new Point2D(0, 0));
             }
         }
+        Set<DiagramConnector> sequenceHandled = Collections.newSetFromMap(new IdentityHashMap<>());
+        if (kind.equals(DiagramKind.SEQUENCE)) {
+            computeSequenceAnchors(nodes, connectors, sequenceHandled);
+        }
         Map<DiagramNode, Integer> index = new IdentityHashMap<>();
         for (int i = 0; i < nodes.size(); i++) {
             index.put(nodes.get(i), i);
@@ -527,6 +572,9 @@ public final class DiagramArrange {
         List<int[]> ends = new ArrayList<>();          // [номер узла, сторона, координата другого конца × 100, начало (1/0), номер связи]
         for (int i = 0; i < connectors.size(); i++) {
             DiagramConnector c = connectors.get(i);
+            if (sequenceHandled.contains(c)) {
+                continue;
+            }
             DiagramNode a = c.getFromElement() instanceof DiagramNode n ? n : null;
             DiagramNode b = c.getToElement() instanceof DiagramNode n ? n : null;
             if (a == null || b == null || a == b) {
@@ -591,9 +639,300 @@ public final class DiagramArrange {
         }
     }
 
+    /** Для диаграммы последовательности: линии жизни упорядочены по X, сообщения раскладываются по строкам сверху вниз. */
+    private static void computeSequenceAnchors(List<DiagramNode> nodes, List<DiagramConnector> connectors,
+                                               Set<DiagramConnector> handled) {
+        List<DiagramNode> lifelines = new ArrayList<>();
+        for (DiagramNode n : nodes) {
+            if (n.getType().equals("Линия жизни")) {
+                lifelines.add(n);
+            }
+        }
+        if (lifelines.isEmpty()) {
+            return;
+        }
+        lifelines.sort(Comparator.comparingDouble(DiagramArrange::centerX));
+        double top = Double.MAX_VALUE;
+        for (DiagramNode ll : lifelines) {
+            top = Math.min(top, ll.getPosition().getY());
+        }
+        int row = 0;
+        for (DiagramConnector c : connectors) {
+            DiagramNode a = c.getFromElement() instanceof DiagramNode n ? n : null;
+            DiagramNode b = c.getToElement() instanceof DiagramNode n ? n : null;
+            if (a == null || b == null || a == b) {
+                continue;
+            }
+            DiagramNode oa = sequenceOwner(a, lifelines);
+            DiagramNode ob = sequenceOwner(b, lifelines);
+            if (oa == null || ob == null) {
+                continue;
+            }
+            double y = top + 72 + row * 32;
+            boolean toRight = centerX(ob) >= centerX(oa);
+            attachSequenceAnchor(c, a, toRight ? 1 : 0, y, true);
+            attachSequenceAnchor(c, b, toRight ? 0 : 1, y, false);
+            handled.add(c);
+            row++;
+        }
+    }
+
+    private static DiagramNode sequenceOwner(DiagramNode node, List<DiagramNode> lifelines) {
+        if (node.getType().equals("Линия жизни")) {
+            return node;
+        }
+        if (node.getType().equals("Активация")) {
+            DiagramNode best = null;
+            double bestD = Double.MAX_VALUE;
+            double nx = centerX(node);
+            for (DiagramNode ll : lifelines) {
+                double d = Math.abs(centerX(ll) - nx);
+                if (d < bestD) {
+                    bestD = d;
+                    best = ll;
+                }
+            }
+            return best;
+        }
+        return null;
+    }
+
+    private static void attachSequenceAnchor(DiagramConnector c, DiagramNode node, double side, double y,
+                                             boolean from) {
+        double h = Math.max(1, node.getSize().getY());
+        double v = Math.max(0.05, Math.min(0.95, (y - node.getPosition().getY()) / h));
+        Point2D anchor = new Point2D(side, v);
+        if (from) {
+            c.attachFrom(node, anchor);
+        } else {
+            c.attachTo(node, anchor);
+        }
+    }
+
+    // ------------------------------------------------------------------ локальная оптимизация
+
+    private static final class Crossing {
+        final Point2D point;
+        final DiagramConnector first;
+        final DiagramConnector second;
+
+        Crossing(Point2D point, DiagramConnector first, DiagramConnector second) {
+            this.point = point;
+            this.first = first;
+            this.second = second;
+        }
+    }
+
+    private static final class ConnectorSnapshot {
+        final DiagramElement fromElement;
+        final DiagramElement toElement;
+        final Point2D fromAnchor;
+        final Point2D toAnchor;
+        final Point2D fromPoint;
+        final Point2D toPoint;
+        final List<Point2D> points;
+        final Point2D[] labelOffsets;
+
+        ConnectorSnapshot(DiagramConnector c) {
+            fromElement = c.getFromElement();
+            toElement = c.getToElement();
+            fromAnchor = c.getFromAnchor();
+            toAnchor = c.getToAnchor();
+            Point2D sp = c.startPoint(), ep = c.endPoint();
+            fromPoint = new Point2D(sp.getX(), sp.getY());
+            toPoint = new Point2D(ep.getX(), ep.getY());
+            points = new ArrayList<>(c.getPoints());
+            labelOffsets = c.getLabelOffsets();
+        }
+
+        void restore(DiagramConnector c) {
+            if (fromElement instanceof DiagramNode node && fromAnchor != null) {
+                c.attachFrom(node, fromAnchor);
+            } else {
+                c.detachFrom(fromPoint);
+            }
+            if (toElement instanceof DiagramNode node && toAnchor != null) {
+                c.attachTo(node, toAnchor);
+            } else {
+                c.detachTo(toPoint);
+            }
+            c.clearPoints();
+            for (Point2D p : points) {
+                c.addPoint(p);
+            }
+            for (int i = 0; i < 3; i++) {
+                c.setLabelOffset(i, labelOffsets[i]);
+            }
+        }
+    }
+
+    /**
+     * Ограниченный цикл локальной оптимизации: при пересечении связей ищет ближайший блок,
+     * сдвигает его на шаг в сторону от точки пересечения, перекладывает маршруты и принимает
+     * изменение только если взвешенная стоимость (пересечения, длина, изгибы) улучшилась.
+     */
+    private static int optimizeLayout(List<DiagramNode> nodes, List<DiagramConnector> connectors,
+                                      List<DiagramNode> containers, Map<DiagramNode, List<DiagramNode>> members,
+                                      double grid, Collection<DiagramConnector> priority,
+                                      LayoutConstraints constraints, String kind) {
+        if (connectors.size() < 2 || constraints.maxOptimizationPasses <= 0) {
+            return 0;
+        }
+        Set<DiagramConnector> prioritized = Collections.newSetFromMap(new IdentityHashMap<>());
+        if (priority != null) {
+            prioritized.addAll(priority);
+        }
+        int attempts = 0;
+        int maxAttempts = Math.max(1, constraints.maxOptimizationPasses);
+        double bestCost = layoutCost(connectors);
+        if (LayoutResult.crossingsOf(connectors) == 0) {
+            return 0;
+        }
+        for (int pass = 0; pass < constraints.maxOptimizationPasses && attempts < maxAttempts; pass++) {
+            Crossing crossing = findCrossing(connectors, prioritized);
+            if (crossing == null) {
+                break;
+            }
+            List<DiagramNode> candidates = new ArrayList<>();
+            for (DiagramNode node : nodes) {
+                String type = node.getType();
+                if (FRAME_TYPES.contains(type) || BACKGROUND_TYPES.contains(type) || isLabelNode(node)
+                        || node == crossing.first.getFromElement() || node == crossing.first.getToElement()
+                        || node == crossing.second.getFromElement() || node == crossing.second.getToElement()) {
+                    continue;
+                }
+                double d = center(node.getPosition(), node.getSize()).distance(crossing.point);
+                if (d <= 420) {
+                    candidates.add(node);
+                }
+            }
+            candidates.sort(Comparator.comparingDouble(n -> center(n.getPosition(), n.getSize()).distance(crossing.point)));
+            int tried = 0;
+            boolean accepted = false;
+            for (DiagramNode candidate : candidates) {
+                if (tried >= 2 || attempts >= maxAttempts) {
+                    break;
+                }
+                double[] nodeState = new double[nodes.size() * 4];
+                for (int i = 0; i < nodes.size(); i++) {
+                    DiagramNode n = nodes.get(i);
+                    nodeState[i * 4] = n.getPosition().getX();
+                    nodeState[i * 4 + 1] = n.getPosition().getY();
+                    nodeState[i * 4 + 2] = n.getSize().getX();
+                    nodeState[i * 4 + 3] = n.getSize().getY();
+                }
+                Map<DiagramConnector, ConnectorSnapshot> snapshots = new IdentityHashMap<>();
+                for (DiagramConnector c : connectors) {
+                    snapshots.put(c, new ConnectorSnapshot(c));
+                }
+                Point2D nc = center(candidate.getPosition(), candidate.getSize());
+                double dx = nc.getX() - crossing.point.getX();
+                double dy = nc.getY() - crossing.point.getY();
+                double step = Math.max(48, Math.min(96, constraints.minBlockGap));
+                if (grid > 1) {
+                    step = Math.ceil(step / grid - 1e-9) * grid;
+                }
+                double nx = candidate.getPosition().getX();
+                double ny = candidate.getPosition().getY();
+                if (Math.abs(dx) >= Math.abs(dy)) {
+                    nx += (dx >= 0 ? 1 : -1) * step;
+                } else {
+                    ny += (dy >= 0 ? 1 : -1) * step;
+                }
+                if (grid > 1) {
+                    nx = Math.round(nx / grid) * grid;
+                    ny = Math.round(ny / grid) * grid;
+                }
+                candidate.setPosition(new Point2D(nx, ny));
+                tried++;
+                attempts++;
+                // освобождаем коридор: раздвигаем блоки, сохраняя минимальные зазоры и сетку
+                refitFrames(members, grid);
+                separateBlocks(nodes, connectors, grid, constraints.minBlockGap, constraints.labelBlockGap);
+                refitFrames(members, grid);
+                separateUnits(nodes, connectors, containers, members, grid,
+                        constraints.minBlockGap, constraints.labelBlockGap);
+                refitFrames(members, grid);
+                computeAnchors(nodes, connectors, kind);
+                computeRoutes(nodes, connectors, priority);
+                double cost = layoutCost(connectors);
+                if (cost < bestCost - 1.0) {
+                    bestCost = cost;
+                    accepted = true;
+                    break;
+                }
+                restoreNodes(nodes, nodeState);
+                for (DiagramConnector c : connectors) {
+                    snapshots.get(c).restore(c);
+                }
+            }
+            if (!accepted) {
+                break;
+            }
+        }
+        return attempts;
+    }
+
+    private static void restoreNodes(List<DiagramNode> nodes, double[] state) {
+        for (int i = 0; i < nodes.size(); i++) {
+            DiagramNode n = nodes.get(i);
+            n.setPosition(new Point2D(state[i * 4], state[i * 4 + 1]));
+            n.setSize(new Point2D(state[i * 4 + 2], state[i * 4 + 3]));
+        }
+    }
+
+    private static double layoutCost(List<DiagramConnector> connectors) {
+        return LayoutResult.crossingsOf(connectors) * 10000.0
+                + LayoutResult.totalLengthOf(connectors)
+                + LayoutResult.totalBendsOf(connectors) * 16.0;
+    }
+
+    private static Crossing findCrossing(List<DiagramConnector> connectors, Set<DiagramConnector> prioritized) {
+        Crossing fallback = null;
+        for (int i = 0; i < connectors.size(); i++) {
+            DiagramConnector ca = connectors.get(i);
+            List<Point2D> ra = ca.route();
+            for (int j = i + 1; j < connectors.size(); j++) {
+                DiagramConnector cb = connectors.get(j);
+                List<Point2D> rb = cb.route();
+                for (int a = 1; a < ra.size(); a++) {
+                    Point2D a0 = ra.get(a - 1), a1 = ra.get(a);
+                    boolean ah = Math.abs(a1.getY() - a0.getY()) < 0.5 && Math.abs(a1.getX() - a0.getX()) > 0.5;
+                    boolean av = Math.abs(a1.getX() - a0.getX()) < 0.5 && Math.abs(a1.getY() - a0.getY()) > 0.5;
+                    if (!ah && !av) {
+                        continue;
+                    }
+                    for (int b = 1; b < rb.size(); b++) {
+                        Point2D b0 = rb.get(b - 1), b1 = rb.get(b);
+                        boolean bh = Math.abs(b1.getY() - b0.getY()) < 0.5 && Math.abs(b1.getX() - b0.getX()) > 0.5;
+                        boolean bv = Math.abs(b1.getX() - b0.getX()) < 0.5 && Math.abs(b1.getY() - b0.getY()) > 0.5;
+                        if (!bh && !bv || ah == bh) {
+                            continue;
+                        }
+                        Point2D h0 = ah ? a0 : b0, h1 = ah ? a1 : b1;
+                        Point2D v0 = av ? a0 : b0, v1 = av ? a1 : b1;
+                        double hx0 = Math.min(h0.getX(), h1.getX()), hx1 = Math.max(h0.getX(), h1.getX());
+                        double hy = h0.getY(), vx = v0.getX();
+                        double vy0 = Math.min(v0.getY(), v1.getY()), vy1 = Math.max(v0.getY(), v1.getY());
+                        if (hx0 + 1.5 < vx && vx < hx1 - 1.5 && vy0 + 1.5 < hy && hy < vy1 - 1.5) {
+                            Crossing c = new Crossing(new Point2D(vx, hy), ca, cb);
+                            if (prioritized.contains(ca) || prioritized.contains(cb)) {
+                                return c;
+                            }
+                            if (fallback == null) {
+                                fallback = c;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return fallback;
+    }
+
     // ------------------------------------------------------------------ маршруты
 
-    private static void computeRoutes(List<DiagramNode> nodes, List<DiagramConnector> connectors) {
+    private static Map<DiagramConnector, Double> computeLaneExtra(List<DiagramConnector> connectors) {
         record SideKey(DiagramNode node, String side) {
         }
         record EndLane(double coord, int order, DiagramConnector connector) {
@@ -617,62 +956,251 @@ public final class DiagramArrange {
                 laneExtra.put(group.get(i).connector(), i * PARALLEL_LANE);
             }
         }
+        return laneExtra;
+    }
 
+    private static void computeRoutes(List<DiagramNode> nodes, List<DiagramConnector> connectors,
+                                      Collection<DiagramConnector> priority) {
+        Map<DiagramConnector, Double> laneExtra = computeLaneExtra(connectors);
+        Set<DiagramConnector> prioritized = Collections.newSetFromMap(new IdentityHashMap<>());
+        if (priority != null) {
+            prioritized.addAll(priority);
+        }
+        List<DiagramConnector> routeOrder = new ArrayList<>();
+        if (!prioritized.isEmpty()) {
+            for (DiagramConnector c : connectors) {
+                if (prioritized.contains(c)) {
+                    routeOrder.add(c);
+                }
+            }
+            for (DiagramConnector c : connectors) {
+                if (!prioritized.contains(c)) {
+                    routeOrder.add(c);
+                }
+            }
+        } else {
+            routeOrder.addAll(connectors);
+        }
         List<double[]> occupied = new ArrayList<>();     // уже проложенные участки: новые не идут поверх них
-        for (DiagramConnector c : connectors) {
-            DiagramNode a = c.getFromElement() instanceof DiagramNode n ? n : null;
-            DiagramNode b = c.getToElement() instanceof DiagramNode n ? n : null;
-            if (a == null && b == null) {
+        for (DiagramConnector c : routeOrder) {
+            routeConnector(c, nodes, laneExtra, 0, occupied, prioritized);
+        }
+    }
+
+    /** Прокладывает одну связь заново по текущим якорям, блокам и занятым участкам. */
+    private static boolean routeConnector(DiagramConnector c, List<DiagramNode> nodes,
+                                          Map<DiagramConnector, Double> laneExtra, double extraAdd,
+                                          List<double[]> occupied, Set<DiagramConnector> prioritized) {
+        DiagramNode a = c.getFromElement() instanceof DiagramNode n ? n : null;
+        DiagramNode b = c.getToElement() instanceof DiagramNode n ? n : null;
+        if (a == null && b == null) {
+            return false;
+        }
+        c.clearPoints();                    // маршрут строится заново по новым якорям и блокам
+        double clearance = connectorClearance(c);
+        if (a != null && a == b) {
+            double x = a.getPosition().getX() + a.getSize().getX() + Math.max(28, clearance);
+            double cy = centerY(a), h = a.getSize().getY();
+            c.addPoint(new Point2D(x, cy - 0.2 * h));
+            c.addPoint(new Point2D(x, cy + 0.2 * h));
+            return true;
+        }
+        if (!c.isOrthogonal()) {
+            return false;                   // прямая связь: один отрезок между якорями
+        }
+        Point2D start = c.startPoint(), end = c.endPoint();
+        Point2D outA = a == null ? new Point2D(0, 0) : outward(c.getFromAnchor());
+        Point2D outB = b == null ? new Point2D(0, 0) : outward(c.getToAnchor());
+        if (start == null || end == null || outA == null || outB == null) {
+            return false;
+        }
+        List<double[]> obstacles = new ArrayList<>();
+        for (DiagramNode n : nodes) {
+            if (FRAME_TYPES.contains(n.getType()) || BACKGROUND_TYPES.contains(n.getType())) {
                 continue;
             }
-            c.clearPoints();                    // маршрут строится заново по новым якорям и блокам
-            double clearance = connectorClearance(c);
-            if (a != null && a == b) {
-                double x = a.getPosition().getX() + a.getSize().getX() + Math.max(28, clearance);
-                double cy = centerY(a), h = a.getSize().getY();
-                c.addPoint(new Point2D(x, cy - 0.2 * h));
-                c.addPoint(new Point2D(x, cy + 0.2 * h));
-                continue;
+            double gap = n == a || n == b ? clearance : isLabelNode(n) ? LABEL_CLEARANCE : clearance;
+            obstacles.add(Rects.inflate(rect(n), gap));
+        }
+        Double extra = laneExtra.get(c);
+        double stubA = endpointStub(a, start, outA, clearance)
+                + (extra != null && a != null ? extra : 0) + (a != null ? extraAdd : 0);
+        double stubB = endpointStub(b, end, outB, clearance);
+        List<Point2D> path = OrthoRouter.route(start, outA, end, outB, obstacles, stubA, stubB, occupied);
+        if (path == null) {
+            return false;
+        }
+        for (int k = 1; k < path.size() - 1; k++) {
+            c.addPoint(path.get(k));
+        }
+        rememberSegments(occupied, path, prioritized.contains(c));
+        return true;
+    }
+
+    /**
+     * Пост-проход против близких параллельных участков (К3.4): для пары связей ближе 12 px
+     * пробует переложить одну связь с учётом всех остальных маршрутов; принимает только
+     * уменьшение числа таких пар без роста пересечений.
+     */
+    private static void resolveParallelRoutes(List<DiagramNode> nodes, List<DiagramConnector> connectors,
+                                              Collection<DiagramConnector> priority,
+                                              LayoutConstraints constraints) {
+        if (connectors.size() < 2) {
+            return;
+        }
+        Set<DiagramConnector> prioritized = Collections.newSetFromMap(new IdentityHashMap<>());
+        if (priority != null) {
+            prioritized.addAll(priority);
+        }
+        Map<DiagramConnector, Double> laneExtra = computeLaneExtra(connectors);
+        Set<DiagramConnector> skipped = Collections.newSetFromMap(new IdentityHashMap<>());
+        int maxPasses = Math.max(1, Math.min(3, constraints.maxOptimizationPasses));
+        for (int pass = 0; pass < maxPasses; pass++) {
+            Map<DiagramConnector, Set<DiagramConnector>> pairs = parallelPairs(connectors);
+            int totalBefore = pairCount(pairs);
+            if (totalBefore == 0) {
+                break;
             }
-            if (!c.isOrthogonal()) {
-                continue;                       // прямая связь: один отрезок между якорями
+            List<DiagramConnector> candidates = new ArrayList<>(pairs.keySet());
+            candidates.removeIf(c -> skipped.contains(c) || !c.isOrthogonal());
+            if (candidates.isEmpty()) {
+                break;
             }
-            Point2D start = c.startPoint(), end = c.endPoint();
-            Point2D outA = a == null ? new Point2D(0, 0) : outward(c.getFromAnchor());
-            Point2D outB = b == null ? new Point2D(0, 0) : outward(c.getToAnchor());
-            if (start == null || end == null || outA == null || outB == null) {
-                continue;
-            }
-            List<double[]> obstacles = new ArrayList<>();
-            for (DiagramNode n : nodes) {
-                if (FRAME_TYPES.contains(n.getType())) {
-                    continue;
+            candidates.sort((a, b) -> {
+                boolean pa = prioritized.contains(a), pb = prioritized.contains(b);
+                if (pa != pb) {
+                    return pa ? 1 : -1;
                 }
-                double gap = n == a || n == b ? clearance : isLabelNode(n) ? LABEL_CLEARANCE : clearance;
-                obstacles.add(Rects.inflate(rect(n), gap));
-            }
-            Double extra = laneExtra.get(c);
-            double stubA = endpointStub(a, start, outA, clearance) + (extra != null && a != null ? extra : 0);
-            double stubB = endpointStub(b, end, outB, clearance);
-            List<Point2D> path = OrthoRouter.route(start, outA, end, outB, obstacles, stubA, stubB, occupied);
-            if (path != null) {
-                for (int k = 1; k < path.size() - 1; k++) {
-                    c.addPoint(path.get(k));
+                return Integer.compare(pairs.get(b).size(), pairs.get(a).size());
+            });
+            int crossingsBefore = LayoutResult.crossingsOf(connectors);
+            boolean changed = false;
+            for (DiagramConnector connector : candidates) {
+                List<Point2D> oldPoints = new ArrayList<>(connector.getPoints());
+                List<double[]> occupied = new ArrayList<>();
+                for (DiagramConnector other : connectors) {
+                    if (other == connector) {
+                        continue;
+                    }
+                    List<Point2D> route = other.route();
+                    for (int i = 1; i < route.size(); i++) {
+                        Point2D a = route.get(i - 1), b = route.get(i);
+                        double dx = Math.abs(b.getX() - a.getX()), dy = Math.abs(b.getY() - a.getY());
+                        double high = prioritized.contains(other) ? 1 : 0;
+                        if (dy < 0.5 && dx > 4) {
+                            occupied.add(new double[]{0, a.getY(), Math.min(a.getX(), b.getX()),
+                                    Math.max(a.getX(), b.getX()), high});
+                        } else if (dx < 0.5 && dy > 4) {
+                            occupied.add(new double[]{1, a.getX(), Math.min(a.getY(), b.getY()),
+                                    Math.max(a.getY(), b.getY()), high});
+                        }
+                    }
                 }
-                rememberSegments(occupied, path);
+                boolean acceptedCandidate = false;
+                for (double extraAdd : new double[]{0, 2 * PARALLEL_LANE, 4 * PARALLEL_LANE}) {
+                    boolean routed = routeConnector(connector, nodes, laneExtra, extraAdd, occupied, prioritized);
+                    if (!routed) {
+                        restorePoints(connector, oldPoints);
+                        continue;
+                    }
+                    int totalAfter = pairCount(parallelPairs(connectors));
+                    int crossingsAfter = LayoutResult.crossingsOf(connectors);
+                    if (totalAfter < totalBefore && crossingsAfter <= crossingsBefore) {
+                        changed = true;
+                        acceptedCandidate = true;
+                        break;
+                    }
+                    restorePoints(connector, oldPoints);
+                }
+                if (acceptedCandidate) {
+                    break;
+                }
+                skipped.add(connector);
+            }
+            if (!changed) {
+                break;
             }
         }
     }
 
+    private static void restorePoints(DiagramConnector connector, List<Point2D> oldPoints) {
+        connector.clearPoints();
+        for (Point2D p : oldPoints) {
+            connector.addPoint(p);
+        }
+    }
+
+    private static final class RouteSegment {
+        final DiagramConnector owner;
+        final boolean horizontal;
+        final double fixed;
+        final double lo;
+        final double hi;
+
+        RouteSegment(DiagramConnector owner, boolean horizontal, double fixed, double lo, double hi) {
+            this.owner = owner;
+            this.horizontal = horizontal;
+            this.fixed = fixed;
+            this.lo = lo;
+            this.hi = hi;
+        }
+    }
+
+    private static Map<DiagramConnector, Set<DiagramConnector>> parallelPairs(List<DiagramConnector> connectors) {
+        List<RouteSegment> segments = new ArrayList<>();
+        for (DiagramConnector c : connectors) {
+            List<Point2D> route = c.route();
+            for (int i = 1; i < route.size(); i++) {
+                Point2D a = route.get(i - 1), b = route.get(i);
+                double dx = Math.abs(b.getX() - a.getX()), dy = Math.abs(b.getY() - a.getY());
+                if (dy < 0.5 && dx > 4) {
+                    segments.add(new RouteSegment(c, true, (a.getY() + b.getY()) / 2,
+                            Math.min(a.getX(), b.getX()), Math.max(a.getX(), b.getX())));
+                } else if (dx < 0.5 && dy > 4) {
+                    segments.add(new RouteSegment(c, false, (a.getX() + b.getX()) / 2,
+                            Math.min(a.getY(), b.getY()), Math.max(a.getY(), b.getY())));
+                }
+            }
+        }
+        Map<DiagramConnector, Set<DiagramConnector>> pairs = new IdentityHashMap<>();
+        for (int i = 0; i < segments.size(); i++) {
+            RouteSegment a = segments.get(i);
+            for (int j = i + 1; j < segments.size(); j++) {
+                RouteSegment b = segments.get(j);
+                if (a.owner == b.owner || a.horizontal != b.horizontal) {
+                    continue;
+                }
+                if (Math.abs(a.fixed - b.fixed) >= CheckRules.SEGMENT_PARALLEL) {
+                    continue;
+                }
+                if (Math.min(a.hi, b.hi) - Math.max(a.lo, b.lo) <= CheckRules.SEGMENT_OVERLAP_MIN) {
+                    continue;
+                }
+                pairs.computeIfAbsent(a.owner, k -> Collections.newSetFromMap(new IdentityHashMap<>())).add(b.owner);
+                pairs.computeIfAbsent(b.owner, k -> Collections.newSetFromMap(new IdentityHashMap<>())).add(a.owner);
+            }
+        }
+        return pairs;
+    }
+
+    private static int pairCount(Map<DiagramConnector, Set<DiagramConnector>> pairs) {
+        int total = 0;
+        for (Set<DiagramConnector> set : pairs.values()) {
+            total += set.size();
+        }
+        return total / 2;
+    }
+
     /** Запоминает горизонтальные и вертикальные участки проложенного маршрута. */
-    private static void rememberSegments(List<double[]> occupied, List<Point2D> path) {
+    private static void rememberSegments(List<double[]> occupied, List<Point2D> path, boolean priority) {
         for (int i = 1; i < path.size(); i++) {
             Point2D a = path.get(i - 1), b = path.get(i);
             double dx = Math.abs(b.getX() - a.getX()), dy = Math.abs(b.getY() - a.getY());
+            double high = priority ? 1 : 0;
             if (dy < 0.5 && dx > 4) {
-                occupied.add(new double[]{0, a.getY(), Math.min(a.getX(), b.getX()), Math.max(a.getX(), b.getX())});
+                occupied.add(new double[]{0, a.getY(), Math.min(a.getX(), b.getX()), Math.max(a.getX(), b.getX()), high});
             } else if (dx < 0.5 && dy > 4) {
-                occupied.add(new double[]{1, a.getX(), Math.min(a.getY(), b.getY()), Math.max(a.getY(), b.getY())});
+                occupied.add(new double[]{1, a.getX(), Math.min(a.getY(), b.getY()), Math.max(a.getY(), b.getY()), high});
             }
         }
     }
@@ -705,12 +1233,7 @@ public final class DiagramArrange {
      * удвоенной длины самого длинного наконечника связи.
      */
     private static double connectorClearance(DiagramConnector connector) {
-        ConnectorStyle style = ShapesFactory.connectorStyle(connector.getType());
-        if (style == null) {
-            return STUB;
-        }
-        double head = Math.max(CheckRules.headLength(style.start()), CheckRules.headLength(style.end()));
-        return Math.max(STUB, 2 * head);
+        return LayoutConstraints.connectorClearance(connector);
     }
 
     private static String anchorSide(Point2D anchor) {
@@ -889,6 +1412,10 @@ public final class DiagramArrange {
         return new double[]{p.getX(), p.getY(), s.getX(), s.getY()};
     }
 
+    private static double frameArea(DiagramNode frame) {
+        return frame.getSize().getX() * frame.getSize().getY();
+    }
+
     private static boolean contains(DiagramNode frame, DiagramNode node) {
         double fx = frame.getPosition().getX(), fy = frame.getPosition().getY();
         double fw = frame.getSize().getX(), fh = frame.getSize().getY();
@@ -898,6 +1425,10 @@ public final class DiagramArrange {
 
     private static double centerX(DiagramNode node) {
         return node.getPosition().getX() + node.getSize().getX() / 2;
+    }
+
+    private static Point2D center(Point2D position, Point2D size) {
+        return new Point2D(position.getX() + size.getX() / 2, position.getY() + size.getY() / 2);
     }
 
     private static double centerY(DiagramNode node) {

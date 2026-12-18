@@ -23,6 +23,10 @@ public final class OrthoRouter {
     private static final double PARALLEL_GAP = 12;
     /** Штраф за прохождение параллельно уже занятому участку. */
     private static final double LANE_PENALTY = 1000000;
+    /** Штраф за пересечение с уже проложенной перпендикулярной линией, px пути. */
+    private static final double CROSS_PENALTY = 800;
+    /** Штраф за пересечение выделенной (приоритетной) связи: обход почти всегда предпочтительнее. */
+    private static final double CROSS_PRIORITY_PENALTY = 100000;
     private static final double EPS = 0.05;
 
     private OrthoRouter() {
@@ -72,6 +76,10 @@ public final class OrthoRouter {
         densify(ysSet);
         double[] xs = normalize(xsSet), ys = normalize(ysSet);
         int nx = xs.length, ny = ys.length;
+        // предохранитель от взрывного роста сетки на вырожденных/огромных координатах
+        if ((long) Math.max(0, nx - 1) * Math.max(0, ny - 1) > 4_000_000L) {
+            return null;
+        }
         // координаты могут совпасть с точностью до долей пикселя: ищем ближайшую линию сетки
         int si = nearest(xs, s.getX()), sj = nearest(ys, s.getY()), ei = nearest(xs, e.getX()), ej = nearest(ys, e.getY());
         if (si < 0 || sj < 0 || ei < 0 || ej < 0) {
@@ -96,7 +104,8 @@ public final class OrthoRouter {
         if (occupied != null) {
             for (double[] seg : occupied) {
                 if (seg.length >= 4) {
-                    (seg[0] < 0.5 ? occupiedH : occupiedV).add(new double[]{seg[1], seg[2], seg[3]});
+                    double priority = seg.length >= 5 ? seg[4] : 0;
+                    (seg[0] < 0.5 ? occupiedH : occupiedV).add(new double[]{seg[1], seg[2], seg[3], priority});
                 }
             }
         }
@@ -104,6 +113,7 @@ public final class OrthoRouter {
         double[][] vPenalty = new double[nx][Math.max(0, ny - 1)];
         markLanes(occupiedH, xs, ys, hPenalty, false);
         markLanes(occupiedV, xs, ys, vPenalty, true);
+        markCrossings(occupiedH, occupiedV, xs, ys, hPenalty, vPenalty);
         int startDir = dirOf(outA);
         int reverse = reverse(startDir);
         int outwardDir = dirOf(outB);        // входить в последнюю точку, разворачиваясь наружу, нельзя
@@ -175,6 +185,80 @@ public final class OrthoRouter {
         full.addAll(cells);
         full.add(b);
         return clean(full);
+    }
+
+    /**
+     * Размечает штрафы на рёбрах сетки, перпендикулярных уже проложенным участкам: новый маршрут
+     * старается обойти пересечение другой линии, если для этого есть допустимый коридор.
+     */
+    private static void markCrossings(List<double[]> occupiedH, List<double[]> occupiedV,
+                                      double[] xs, double[] ys, double[][] hPenalty, double[][] vPenalty) {
+        double margin = 2.5;
+        for (double[] seg : occupiedH) {
+            double y0 = seg[0], x1 = seg[1], x2 = seg[2];
+            double penalty = seg.length >= 4 && seg[3] > 0.5 ? CROSS_PRIORITY_PENALTY : CROSS_PENALTY;
+            int exactRow = -1;
+            for (int j = 0; j < ys.length; j++) {
+                if (Math.abs(ys[j] - y0) < 0.05) {
+                    exactRow = j;
+                    break;
+                }
+            }
+            for (int i = 0; i < xs.length; i++) {
+                double x = xs[i];
+                if (x <= x1 + margin || x >= x2 - margin) {
+                    continue;
+                }
+                if (exactRow >= 0) {
+                    // пересечение через линию сетки проходит по двум соседним рёбрам: делим штраф пополам
+                    if (exactRow > 0) {
+                        vPenalty[i][exactRow - 1] += penalty / 2;
+                    }
+                    if (exactRow + 1 < ys.length) {
+                        vPenalty[i][exactRow] += penalty / 2;
+                    }
+                } else {
+                    for (int j = 0; j + 1 < ys.length; j++) {
+                        if (ys[j] < y0 && y0 < ys[j + 1]) {
+                            vPenalty[i][j] += penalty;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        for (double[] seg : occupiedV) {
+            double x0 = seg[0], y1 = seg[1], y2 = seg[2];
+            double penalty = seg.length >= 4 && seg[3] > 0.5 ? CROSS_PRIORITY_PENALTY : CROSS_PENALTY;
+            int exactCol = -1;
+            for (int i = 0; i < xs.length; i++) {
+                if (Math.abs(xs[i] - x0) < 0.05) {
+                    exactCol = i;
+                    break;
+                }
+            }
+            for (int j = 0; j < ys.length; j++) {
+                double y = ys[j];
+                if (y <= y1 + margin || y >= y2 - margin) {
+                    continue;
+                }
+                if (exactCol >= 0) {
+                    if (exactCol > 0) {
+                        hPenalty[exactCol - 1][j] += penalty / 2;
+                    }
+                    if (exactCol + 1 < xs.length) {
+                        hPenalty[exactCol][j] += penalty / 2;
+                    }
+                } else {
+                    for (int i = 0; i + 1 < xs.length; i++) {
+                        if (xs[i] < x0 && x0 < xs[i + 1]) {
+                            hPenalty[i][j] += penalty;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /** Добавляет промежуточные линии между соседними координатами, чтобы в промежутке было несколько полос. */

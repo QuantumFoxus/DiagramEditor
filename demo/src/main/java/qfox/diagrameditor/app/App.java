@@ -13,6 +13,8 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
 import javafx.util.Duration;
+import qfox.diagrameditor.arrange.LayoutPipeline;
+import qfox.diagrameditor.arrange.LayoutResult;
 import qfox.diagrameditor.check.DiagramCheck;
 import qfox.diagrameditor.check.Issue;
 import qfox.diagrameditor.memento.HistoryManager;
@@ -185,6 +187,16 @@ public class App extends Application {
                 }
                 List<Issue> issues = DiagramCheck.check(controller.getModel());
                 System.out.println("Упорядочено: " + source.getName() + " -> " + target.getName() + "; " + DiagramCheck.summary(issues));
+                LayoutResult result = LayoutPipeline.lastResult();
+                if (result != null) {
+                    System.out.println("  Раскладка " + result.kind
+                            + ": пересечений " + result.crossingsBefore + " -> " + result.crossingsAfter
+                            + ", длина " + Math.round(result.totalLengthBefore) + " -> " + Math.round(result.totalLengthAfter)
+                            + ", изгибов " + result.bendsBefore + " -> " + result.bendsAfter
+                            + ", сдвинуто блоков " + result.movedBlocks
+                            + ", итераций " + result.iterations
+                            + (result.layeredApplied ? ", слоистая/профильная" : ", без перестановки"));
+                }
                 for (Issue issue : issues) {
                     if (issue.getSeverity() == Issue.Severity.ERROR) {
                         System.out.println("  " + issue);

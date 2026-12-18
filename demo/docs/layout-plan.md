@@ -190,3 +190,13 @@
 - Сложные/несвязные схемы могут не иметь идеального планарного расположения — в этом случае
   минимизировать число пересечений, а не требовать нуля.
 - Не менять явно выбранные пользователем прямые связи и закреплённые элементы без запроса.
+
+## 7. Статус реализации
+
+Этапы 1–4 реализованы в пакете `qfox.diagrameditor.arrange` и связанных классах:
+
+- `DiagramKind`, `NotationProfile`, `LayoutGraph`, `LayoutConstraints`, `LayoutResult`, `LayoutPipeline`;
+- `LayeredLayout` (слои с фиктивными узлами, barycenter/локальные перестановки и профили use case, sequence, IDEF0, ER Чен, Исикава, BPMN, деревьев);
+- `OrthoRouter` — штрафы за пересечения и приоритетные (выделенные) линии; `ArrangeCommand`/`DiagramController`/`MainController` передают выделенные соединители;
+- локальная оптимизация в `DiagramArrange.optimizeLayout` с ограничением попыток и функцией стоимости (пересечения, длина, изгибы);
+- `App --arrange` печатает метрики раскладки до/после; примеры `demo/examples/*.dia` проходят `--check` с 0 ошибок, диаграмма классов сокращает пересечения (122 → 73); добавлена автономная проверка профилей и приоритета `demo/src/test/java/qfox/diagrameditor/arrange/LayoutProfilesCheck.java` (запускается как обычный Java-класс с JavaFX в classpath).
